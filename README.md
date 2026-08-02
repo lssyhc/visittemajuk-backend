@@ -76,7 +76,7 @@ sed -i "s|^APP_KEY=.*|APP_KEY=${KEY}|" .env.testing
 
 The first command copies the template (placeholder `APP_KEY=`) into your local `.env.testing`. The next two commands write a fresh `APP_KEY` into it via `openssl` + `sed` because `php artisan key:generate --env=testing --force` looks for `.env` (not `.env.testing`) and silently fails when it's missing.
 
-`composer test` also needs the `visittemajuk_test` MySQL database. The Docker toolchain creates it on first run (see `docker/mysql/init/01-test-db.sql`). Outside Docker, create it manually. The test config (`phpunit.xml`) connects as MySQL `root`, so the database just needs to exist with default permissions:
+`composer test` checks that the `visittemajuk_test` MySQL database is reachable before starting Pest. The Docker toolchain creates it on first run (see `docker/mysql/init/01-test-db.sql`). Outside Docker, create it manually. The test config (`phpunit.xml`) connects as MySQL `root`, so the database just needs to exist with default permissions:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS visittemajuk_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -108,7 +108,9 @@ php artisan route:list --path=api
 composer quality
 ```
 
-If `composer quality` passes, your local toolchain matches CI.
+If `composer quality` passes, your native local toolchain matches CI. Docker is a local-development convenience only; run `composer test:docker` for the serial Docker test path. Docker is not used as a CI, staging, or production artifact.
+
+The Docker test command serializes access to the shared `visittemajuk_test` database because feature tests use Laravel's `RefreshDatabase`. It does not remove the persistent Docker database volume. Use `docker compose down -v` only when you intentionally want to reset local database state.
 
 ## Environment
 
@@ -150,25 +152,32 @@ Handy commands:
 
 ## Quality
 
-| Command                        | What it does                                                         |
-| ------------------------------ | -------------------------------------------------------------------- |
-| `composer test`                | Clear config cache, run Pest against MySQL                           |
-| `composer format`              | Format PHP with Pint                                                 |
-| `composer format:check`        | Check PHP formatting                                                 |
-| `composer analyse`             | Run Larastan / PHPStan                                               |
-| `composer quality`             | Pint check + PHPStan + Pest                                          |
-| `composer audit`               | Run `composer audit` (security advisories + abandoned packages)      |
-| `composer audit --locked`      | Audit `composer.lock` directly without writing to the lockfile first |
-| `composer audit --format=json` | Same audit, machine-readable output                                  |
-| `composer audit --no-dev`      | Audit only runtime dependencies                                      |
-| `npm run format`               | Format MD/JSON/JS/Workflow files via Prettier                        |
-| `npm run format:check`         | Check non-PHP formatting                                             |
+| Command                          | What it does                                                          |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `composer test`                  | Clear config cache, run Pest against MySQL                            |
+| `composer format`                | Format PHP with Pint                                                  |
+| `composer format:check`          | Check PHP formatting                                                  |
+| `composer analyse`               | Run Larastan / PHPStan                                                |
+| `composer quality`               | Native Pint check + PHPStan + Pest                                    |
+| `composer quality:docker`        | Checks inside the `tools` container: Pint + PHPStan + Pest + Prettier |
+| `composer quality:docker:locked` | Host wrapper for the full Docker-local quality gate with locking      |
+| `composer test:docker`           | Host wrapper for Docker-local Pest with a lock on the shared schema   |
+| `composer audit`                 | Run `composer audit` (security advisories + abandoned packages)       |
+| `composer audit --locked`        | Audit `composer.lock` directly without writing to the lockfile first  |
+| `composer audit --format=json`   | Same audit, machine-readable output                                   |
+| `composer audit --no-dev`        | Audit only runtime dependencies                                       |
+| `npm run format`                 | Format MD/JSON/JS/Workflow files via Prettier                         |
+| `npm run format:check`           | Check non-PHP formatting                                              |
 
-Before opening a PR:
+Before opening a PR, use the path that matches your environment:
 
 ```bash
+# Native host path (also used by CI)
 composer quality
 npm run format:check
+
+# Docker-local path (host wrapper with serialization)
+composer quality:docker:locked
 ```
 
 PHPStan config is in `phpstan.neon` (level 5, Larastan extension). PHP style is in `pint.json` (Laravel preset, alphabetical imports, `declare_strict_types=1`). See `docs/phpstan.md` for the level 5 rule set.
@@ -272,7 +281,7 @@ Husky hooks are installed by `npm install` (via the `prepare` script):
 
 - `pre-commit`: runs lint-staged — Pint for `*.php`, Prettier for `*.json`, `*.md`, `*.js`, `scripts/**/*.mjs`, and `.github/**/*.{yml,yaml,md}`.
 - `commit-msg`: validates Conventional Commit messages.
-- `pre-push`: runs `composer quality` and `npm run format:check`. When Docker Compose is available (the `db` service is running), it auto-routes the checks through the `tools` container so every teammate runs the quality gate in the same environment regardless of their local PHP/MySQL setup.
+- `pre-push`: uses native `composer quality` plus `npm run format:check` on the host and in CI. When Docker is available locally, it starts or reuses the `db` service and runs `composer quality:docker:locked`, which invokes `composer quality:docker` inside `tools` with the shared-schema lock; this includes the serialized `composer test:docker` path and Prettier.
 
 See `docs/git-workflow.md` for the full branching model, commit format, and PR checklist.
 

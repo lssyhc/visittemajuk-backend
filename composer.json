@@ -69,8 +69,20 @@
             "@analyse",
             "@test"
         ],
+        "quality:docker": [
+            "@format:check",
+            "@analyse",
+            "@test",
+            "npm run format:check"
+        ],
+        "quality:docker:locked": [
+            "bash scripts/run-docker-quality.sh"
+        ],
         "test": [
             "@php scripts/run-tests.php"
+        ],
+        "test:docker": [
+            "bash scripts/run-docker-tests.sh"
         ],
         "migrate:dev": [
             "@php artisan migrate"

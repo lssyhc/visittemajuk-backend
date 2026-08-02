@@ -36,6 +36,12 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "php", "-r", "$$socket = @fsockopen('127.0.0.1', 8000, $$errno, $$error, 2); exit($$socket === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
     networks: [vtnet]
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
 
@@ -60,12 +66,12 @@ services:
       db:
         condition: service_healthy
       app:
-        condition: service_started
+        condition: service_healthy
     networks: [vtnet]
     command: ["php", "artisan", "queue:listen", "--tries=1", "--timeout=0"]
 
-  # Ad-hoc runner for Pint, PHPStan, Pest, etc.
-  # Use: docker compose run --rm tools composer quality
+  # Ad-hoc runner for PHP quality checks, serialized Pest, and Prettier.
+  # Use: composer quality:docker
   tools:
     image: visittemajuk/app:local
     container_name: visittemajuk-tools
@@ -89,6 +95,9 @@ services:
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
       DOCKER_CONTAINER: "true"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /workspace
     depends_on:
       db:
         condition: service_healthy
@@ -98,7 +107,7 @@ services:
 
   # Standalone Node for assets, docs, and commit hooks.
   node:
-    image: node:24-bookworm-slim
+    image: node:24-bookworm-slim@sha256:a09aabc645e86e81e23dab78e0c0f2eaa233cab4277c7188232181a1a8bd5d39
     container_name: visittemajuk-node
     working_dir: /workspace
     volumes:
@@ -109,7 +118,7 @@ services:
 
   # MySQL 8 for dev and test. Official image: https://hub.docker.com/_/mysql
   db:
-    image: mysql:8.4
+    image: mysql:8.4@sha256:1d6b6a8fcee8ff758ff151d017f5203cd06792a0e698f0a593c9dfcb14609cf0
     container_name: visittemajuk-db
     restart: unless-stopped
     environment:

@@ -38,12 +38,12 @@ prepare_app() {
     if [[ -z "${APP_KEY:-}" && -f .env ]]; then
         if ! grep -q "^APP_KEY=base64:" .env; then
             echo "[entrypoint] APP_KEY missing, running key:generate ..."
-            php artisan key:generate --ansi || true
+            php artisan key:generate --ansi
         fi
     fi
 
     if [[ -d public ]]; then
-        php artisan storage:link >/dev/null 2>&1 || true
+        php artisan storage:link >/dev/null 2>&1
     fi
 }
 

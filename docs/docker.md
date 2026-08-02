@@ -1,6 +1,6 @@
 # Docker Toolchain
 
-How to use the `Dockerfile` and `docker-compose.yml` at the root. The goal is the same environment on every machine (Linux, macOS, Windows/WSL2) and reproducible CI locally.
+How to use the `Dockerfile` and `docker-compose.yml` at the root for local development. Docker is optional and is not used as a CI, staging, or production environment.
 
 ## References
 
@@ -15,6 +15,8 @@ How to use the `Dockerfile` and `docker-compose.yml` at the root. The goal is th
 - Dockerfile best practices: <https://docs.docker.com/build/building/best-practices/>
 - Healthcheck: <https://docs.docker.com/reference/compose-file/services/#healthcheck>
 
+The Dockerfile and Compose runtime images are pinned to reviewed `linux/amd64` digests. Refresh them deliberately with `docker buildx imagetools inspect` when updating the local toolchain; do not replace the digest with a mutable tag alone.
+
 ## Prerequisites
 
 - Docker Engine 24+
@@ -25,13 +27,13 @@ How to use the `Dockerfile` and `docker-compose.yml` at the root. The goal is th
 
 `docker-compose.yml` defines five services:
 
-| Service | What it does                                                                                                                                                           | Base image                                        |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `app`   | Runs `php artisan serve` on port 8000                                                                                                                                  | `php:8.3-cli-bookworm` + `composer:2` + `node:24` |
-| `queue` | Runs `php artisan queue:listen`. The app does not dispatch jobs today, so this container stays idle; it stays in compose so adding jobs later needs no compose change. | Same as `app`                                     |
-| `tools` | Ad-hoc runner for `composer quality`, `npm run ...`. On start it runs `php artisan migrate --env=testing --force`, then drops into a bash shell.                       | Same as `app`                                     |
-| `node`  | Standalone Node container for assets and scripts. On start it runs `npm install`, then drops into a bash shell.                                                        | `node:24-bookworm-slim`                           |
-| `db`    | MySQL 8 with the `visittemajuk` database and a user                                                                                                                    | `mysql:8.4`                                       |
+| Service | What it does                                                                                                                                         | Base image                                                         |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `app`   | Runs `php artisan serve` on port 8000 and exposes an app TCP healthcheck.                                                                            | Pinned PHP 8.3 CLI image with pinned Composer 2 and Node 24 layers |
+| `queue` | Runs `php artisan queue:listen` after `db` and healthy `app`; it stays idle until the app dispatches jobs.                                           | Same as `app`                                                      |
+| `tools` | Ad-hoc runner for PHP quality checks, `composer test:docker`, and Prettier. On start it migrates the testing database, then drops into a bash shell. | Same as `app`                                                      |
+| `node`  | Standalone Node container for assets and scripts. On start it runs `npm install`, then drops into a bash shell.                                      | Pinned Node 24 Bookworm slim image                                 |
+| `db`    | MySQL 8.4 with `visittemajuk` and `visittemajuk_test` databases.                                                                                     | Pinned MySQL 8.4 image                                             |
 
 Port mappings, environment variables, and volumes are in [`docker-compose.yml`](../docker-compose.yml).
 
@@ -44,6 +46,13 @@ docker compose build
 Builds the `visittemajuk/app:local` image from the `Dockerfile`. Composer and Node are pulled in as separate base images via `COPY --from=`, so the final image stays small.
 
 The `composer-cache` and `npm-cache` named volumes attach at runtime, not at build time. They speed up package installs across container restarts and `docker compose up` cycles, but every `docker compose build` re-downloads dependencies. Layer cache still helps when only source files change: the lockfiles (`composer.json`, `composer.lock`, `package.json`, `package-lock.json`) are copied in their own layer before `COPY . .`, so a no-lockfile change keeps the install layer cached.
+
+Local environment files are excluded from the build context. `.env.testing` must remain a local-only file and must never be whitelisted in `.dockerignore`; only `.env.example` and `.env.testing.example` are templates. Verify the built image does not contain the local testing environment file:
+
+```bash
+docker build --progress=plain --no-cache -t visittemajuk/app:local .
+docker run --rm --entrypoint sh visittemajuk/app:local -lc 'test ! -e /workspace/.env.testing'
+```
 
 ## Running the stack
 
@@ -61,7 +70,14 @@ docker compose down
 docker compose down -v
 ```
 
-Wait for `db` to pass its healthcheck before `app` and `tools` are ready. Check with `docker compose ps`.
+Wait for `db` to pass its healthcheck before `app` and `tools` are ready. The `queue` service additionally waits for the app HTTP healthcheck. Check readiness with `docker compose ps`; `app` should show `healthy` before starting `queue`.
+
+```bash
+docker compose ps
+docker compose logs -f app
+```
+
+The app healthcheck opens a TCP connection to `127.0.0.1:8000` from inside the container and fails when Laravel is not accepting connections yet.
 
 ## Getting into a container
 
@@ -72,34 +88,32 @@ docker compose exec app bash
 # Run artisan from the host
 docker compose exec app php artisan migrate
 
-# Run tooling from the host
-docker compose exec tools composer quality
-docker compose exec tools npm run format:check
+# Run the Docker-local quality gate (includes serialized tests and Prettier)
+composer quality:docker
 ```
 
 The entrypoint (`docker/entrypoint.sh`) takes care of:
 
-1. Waiting for `db` with `mysqladmin ping`.
+1. Waiting for `db` with `mysqladmin ping` for up to 30 attempts.
 2. Copying `.env.example` to `.env` if it's missing.
-3. Running `key:generate` if `APP_KEY` is empty.
-4. Creating the `public/storage` symlink via `storage:link`.
+3. Running `key:generate` if `APP_KEY` is empty; required setup failures stop the container.
+4. Creating the `public/storage` symlink via `storage:link`; required setup failures stop the container.
+
+`composer test:docker` is the supported local Docker test command. It serializes access to the shared `visittemajuk_test` schema so Laravel's `RefreshDatabase` hooks cannot race each other. It does not remove the persistent `db-data` volume. Run `docker compose down -v` only when you intentionally want to reset local database state. CI intentionally runs the native MySQL path instead; Docker Compose is local-only.
 
 ## Running the quality gate inside the container
 
 ```bash
-# Pint check
+# All PHP and Docker-local checks from the host (serialized)
+composer quality:docker:locked
+
+# Inside an already-running tools container
+# composer quality:docker
+
+# Individual checks, when needed
 docker compose exec tools composer format:check
-
-# PHPStan / Larastan
 docker compose exec tools composer analyse
-
-# Pest
-docker compose exec tools composer test
-
-# All of the above
-docker compose exec tools composer quality
-
-# Prettier for MD/JSON/JS
+composer test:docker
 docker compose exec tools npm run format:check
 ```
 
@@ -117,7 +131,7 @@ The only difference is the initial project setup. After the stack is running, th
 | ----------------------- | ------------------------------------------------ | --------------------------------------- |
 | Bring up the stack      | `docker compose up -d`                           | Start MySQL and run `composer install`  |
 | Run the app             | `docker compose up -d app` (port 8000)           | `composer dev` (or `php artisan serve`) |
-| Run quality tools       | `docker compose exec tools composer quality`     | `composer quality` on the host          |
+| Run quality tools       | `composer quality:docker`                        | `composer quality` on the host          |
 | Format Markdown/JSON/JS | `docker compose exec tools npm run format:check` | `npm run format:check` on the host      |
 | Apply migrations        | `docker compose exec app php artisan migrate`    | `php artisan migrate`                   |
 
@@ -129,7 +143,7 @@ Once the stack is up, you edit files on the host either way. The `app` and `node
 2. `docker compose build` only when `Dockerfile`, `composer.json`, or `package.json` changed. The bind mount covers source files; `package.json` changes also need a `docker compose restart node` (or rerun `npm install` inside it) for the `node` container to pick up the new deps, since `npm install` only runs once at container start.
 3. `docker compose up -d` to start the stack.
 4. Edit files on the host. The `app` and `node` containers read through the bind mount `./:/workspace`.
-5. Run tests and formatters inside `tools`. The first time `tools` starts on a fresh database, it runs `php artisan migrate --env=testing --force` automatically.
+5. Run `composer quality:docker:locked` for the full Docker-local quality gate from the host. The first time `tools` starts on a fresh database, it runs `php artisan migrate --env=testing --force` automatically.
 6. `docker compose down` when you're done.
 
 ## Cleaning up
@@ -158,6 +172,6 @@ docker volume rm visittemajuk-backend_db-data
 
 ## Caveats
 
-- This image is meant for dev and local CI. For production, use a FPM + Nginx image or a managed platform like Render / Fly.io that's already set up for PHP 8.3.
+- This image and Compose stack are for local development only. CI runs the native PHP/MySQL toolchain; this Docker stack is not a staging or production artifact.
 - The whole repo (including `storage/` and `bootstrap/cache/`) is bind-mounted from the host into `/workspace`, so file edits show up immediately. For a pure image build with no bind mount, the Dockerfile would need an extra `COPY` step for `storage/` (currently the bind mount covers it).
 - **Dev-only credentials.** `docker-compose.yml` hardcodes `MYSQL_ROOT_PASSWORD: root`, `MYSQL_USER/PASSWORD: visittemajuk`, and passes `-proot` to the healthcheck. These are local-only and must never be reused in any deployed or shared environment. Generate real secrets before going anywhere near production.

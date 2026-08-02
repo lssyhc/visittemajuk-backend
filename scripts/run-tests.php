@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Illuminate\Contracts\Console\Kernel;
 
 // Test runner used by `composer test`. Ensures `.env.testing` is in place, then
 // unsets any host-shell env vars that would override the testing configuration
@@ -47,7 +48,40 @@ if ($clearStatus !== 0) {
     exit($clearStatus);
 }
 
-$args = array_slice($argv, 1);
+putenv('APP_ENV=testing');
+$_ENV['APP_ENV'] = 'testing';
+$_SERVER['APP_ENV'] = 'testing';
+
+require_once $root.'/vendor/autoload.php';
+$app = require $root.'/bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+$host = (string) config('database.connections.mysql.host');
+$port = (int) config('database.connections.mysql.port');
+$database = (string) config('database.connections.mysql.database');
+$username = (string) config('database.connections.mysql.username');
+$password = (string) config('database.connections.mysql.password');
+
+try {
+    $pdo = new PDO(
+        sprintf('mysql:host=%s;port=%d;dbname=%s', $host, $port, $database),
+        $username,
+        $password,
+        [PDO::ATTR_TIMEOUT => 3, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+    );
+    $pdo = null;
+} catch (Throwable) {
+    fwrite(STDERR, sprintf(
+        '[test] MySQL testing database is unreachable at %s:%d/%s. Start the local MySQL service or run `docker compose up -d db` before retrying.%s',
+        $host,
+        $port,
+        $database,
+        PHP_EOL,
+    ));
+    exit(1);
+}
+
+$args = array_slice($_SERVER['argv'] ?? [], 1);
 $cmd = escapeshellcmd(PHP_BINARY).' artisan test'.($args === [] ? '' : ' '.implode(' ', array_map('escapeshellarg', $args)));
 
 passthru($cmd, $testStatus);
