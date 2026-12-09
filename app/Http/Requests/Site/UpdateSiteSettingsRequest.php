@@ -8,6 +8,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateSiteSettingsRequest extends FormRequest
 {
+    private const string INTERNAL_LINK_REGEX = '/\A(?:\/(?![\/\\\\])|#)[^\r\n\t]*\z/';
+
     public function authorize(): bool
     {
         return true;
@@ -22,7 +24,7 @@ final class UpdateSiteSettingsRequest extends FormRequest
             'home.hero.subtitle' => ['sometimes', 'nullable', 'string', 'max:255'],
             'home.hero.image' => ['sometimes', 'file', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'home.hero.button_text' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'home.hero.button_link' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:/^(\/|#)/'],
+            'home.hero.button_link' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:'.self::INTERNAL_LINK_REGEX],
             'home.intro' => ['sometimes', 'array'],
             'home.intro.title' => ['sometimes', 'nullable', 'string', 'max:255'],
             'home.intro.body' => ['sometimes', 'nullable', 'string'],
@@ -37,7 +39,7 @@ final class UpdateSiteSettingsRequest extends FormRequest
             'home.transport_cta.title' => ['sometimes', 'nullable', 'string', 'max:255'],
             'home.transport_cta.body' => ['sometimes', 'nullable', 'string'],
             'home.transport_cta.button_text' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'home.transport_cta.button_link' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:/^(\/|#)/'],
+            'home.transport_cta.button_link' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:'.self::INTERNAL_LINK_REGEX],
             'home.transport_cta.image' => ['sometimes', 'file', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'footer' => ['sometimes', 'array'],
             'footer.brand' => ['sometimes', 'array'],

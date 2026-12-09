@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\SiteSetting;
 use App\Models\User;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -29,6 +30,11 @@ describe('GET /api/site/settings', function () {
 });
 
 describe('PUT /api/admin/site/settings', function () {
+    $buttonLinkSections = [
+        'hero' => ['hero'],
+        'transport_cta' => ['transport_cta'],
+    ];
+
     it('requires authentication', function () {
         $this->putJson('/api/admin/site/settings', [])
             ->assertUnauthorized();
@@ -134,4 +140,95 @@ describe('PUT /api/admin/site/settings', function () {
             'button_link' => '/transportasi',
         ]);
     });
+
+    it('rejects unsafe button_link values for hero and transport_cta', function (string $section, string $invalidLink) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                $section => [
+                    'button_link' => $invalidLink,
+                ],
+            ],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(["home.{$section}.button_link"]);
+    })->with($buttonLinkSections)->with([
+        'protocol-relative' => ['//evil.com'],
+        'triple slash' => ['///evil.com'],
+        'slash backslash' => ['/\\evil.com'],
+        'embedded tab' => ["/\t/evil.com"],
+        'embedded newline' => ["/\n/evil.com"],
+        'embedded carriage return' => ["/\r/evil.com"],
+        'external https url' => ['https://evil.com'],
+        'javascript scheme' => ['javascript:alert(1)'],
+        'bare relative path' => ['destinasi'],
+    ]);
+
+    it('rejects trailing newline in button_link when input is not trimmed', function (string $section) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->withoutMiddleware(TrimStrings::class)
+            ->putJson('/api/admin/site/settings', [
+                'home' => [
+                    $section => [
+                        'button_link' => "/destinasi\n",
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(["home.{$section}.button_link"]);
+    })->with($buttonLinkSections);
+
+    it('trims trailing newline in button_link under default middleware without storing newline', function (string $section) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                $section => [
+                    'button_link' => "/destinasi\n",
+                ],
+            ],
+        ])->assertOk();
+
+        $row = SiteSetting::query()->where('key', "home.{$section}")->first();
+        expect($row)->not->toBeNull();
+        expect($row->value['button_link'])->toBe('/destinasi');
+    })->with($buttonLinkSections);
+
+    it('accepts valid internal button_link values for hero and transport_cta', function (string $section, string $validLink) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                $section => [
+                    'button_link' => $validLink,
+                ],
+            ],
+        ])->assertOk();
+
+        $row = SiteSetting::query()->where('key', "home.{$section}")->first();
+        expect($row)->not->toBeNull();
+        expect($row->value['button_link'])->toBe($validLink);
+    })->with($buttonLinkSections)->with([
+        'root path' => ['/'],
+        'internal path' => ['/destinasi'],
+        'path with query and fragment' => ['/destinasi/pantai-temajuk?tab=1#info'],
+        'anchor fragment' => ['#features'],
+    ]);
+
+    it('accepts null and empty string button_link values for hero and transport_cta', function (string $section, ?string $emptyLink) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                $section => [
+                    'button_link' => $emptyLink,
+                ],
+            ],
+        ])->assertOk();
+    })->with($buttonLinkSections)->with([
+        'null' => [null],
+        'empty string' => [''],
+    ]);
 });
