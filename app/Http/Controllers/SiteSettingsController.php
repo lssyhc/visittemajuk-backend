@@ -61,7 +61,7 @@ final class SiteSettingsController extends Controller
         $validated = $request->validated();
 
         $this->writeArray(self::KEY_SECTION_TITLES, $validated['home']['section_titles'] ?? null);
-        $this->writeMixed(self::KEY_FEATURES, $validated['home']['features'] ?? null);
+        $this->writeList(self::KEY_FEATURES, $validated['home']['features'] ?? null);
         $this->writeArray(self::KEY_BRAND, $validated['footer']['brand'] ?? null);
         $this->writeArray(self::KEY_CONTACT, $validated['footer']['contact'] ?? null);
 
@@ -124,24 +124,13 @@ final class SiteSettingsController extends Controller
     /**
      * @param  array<mixed>|null  $data
      */
-    private function writeMixed(string $key, mixed $data): void
+    private function writeList(string $key, ?array $data): void
     {
         if ($data === null) {
             return;
         }
 
-        $sanitized = $this->sanitizeScalars($data);
-
-        if (is_array($sanitized)) {
-            $existing = SiteSetting::query()->where('key', $key)->first();
-            if ($existing !== null) {
-                /** @var mixed $existingValue */
-                $existingValue = $existing->value;
-                if (is_array($existingValue)) {
-                    $sanitized = array_replace_recursive($existingValue, $sanitized);
-                }
-            }
-        }
+        $sanitized = array_values(array_map([$this, 'sanitizeScalars'], $data));
 
         SiteSetting::query()->updateOrCreate(
             ['key' => $key],

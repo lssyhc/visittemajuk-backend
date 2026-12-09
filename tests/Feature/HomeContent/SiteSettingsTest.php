@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\SiteSetting;
 use App\Models\User;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -411,4 +412,270 @@ describe('PUT /api/admin/site/settings', function () {
             'phone' => '08123456789',
         ]);
     });
+
+    it('replaces home.features completely when removing the last item', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $initialFeatures = [
+            ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ['title' => 'Lokasi Unik', 'body' => 'Body 2', 'icon' => 'MapPin'],
+            ['title' => 'Kuliner Lezat', 'body' => 'Body 3', 'icon' => 'Utensils'],
+            ['title' => 'Spot Foto Menarik', 'body' => 'Body 4', 'icon' => 'Camera'],
+        ];
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => $initialFeatures,
+        ]);
+
+        $remaining = array_slice($initialFeatures, 0, 3);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                'features' => $remaining,
+            ],
+        ])->assertOk();
+
+        $row = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($row?->value)->toEqual($remaining);
+        expect(array_is_list($row?->value ?? []))->toBeTrue();
+
+        $publicData = $this->getJson('/api/site/settings')->assertOk()->json('data');
+        expect($publicData['home.features'])->toEqual($remaining);
+    });
+
+    it('replaces home.features without duplicating the last item when removing a middle item and sanitizes strings', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $initialFeatures = [
+            ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ['title' => 'Lokasi Unik', 'body' => 'Body 2', 'icon' => 'MapPin'],
+            ['title' => 'Kuliner Lezat', 'body' => 'Body 3', 'icon' => 'Utensils'],
+            ['title' => 'Spot Foto Menarik', 'body' => 'Body 4', 'icon' => 'Camera'],
+        ];
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => $initialFeatures,
+        ]);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                'features' => [
+                    ['title' => '<b>Destinasi Eksotis</b>', 'body' => 'Body 1', 'icon' => 'Map'],
+                    ['title' => 'Kuliner Lezat', 'body' => '<p>Body 3</p>', 'icon' => 'Utensils'],
+                    ['title' => 'Spot Foto Menarik', 'body' => 'Body 4', 'icon' => 'Camera'],
+                ],
+            ],
+        ])->assertOk();
+
+        $expected = [
+            ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ['title' => 'Kuliner Lezat', 'body' => 'Body 3', 'icon' => 'Utensils'],
+            ['title' => 'Spot Foto Menarik', 'body' => 'Body 4', 'icon' => 'Camera'],
+        ];
+
+        $row = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($row?->value)->toEqual($expected);
+        expect(array_is_list($row?->value ?? []))->toBeTrue();
+
+        $publicData = $this->getJson('/api/site/settings')->assertOk()->json('data');
+        expect($publicData['home.features'])->toEqual($expected);
+    });
+
+    it('re-indexes sparse home.features keys sequentially', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                'features' => [
+                    0 => ['title' => 'Feature A', 'body' => 'Body A', 'icon' => 'Map'],
+                    2 => ['title' => 'Feature C', 'body' => 'Body C', 'icon' => 'Camera'],
+                ],
+            ],
+        ])->assertOk();
+
+        $expected = [
+            ['title' => 'Feature A', 'body' => 'Body A', 'icon' => 'Map'],
+            ['title' => 'Feature C', 'body' => 'Body C', 'icon' => 'Camera'],
+        ];
+
+        $row = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($row?->value)->toEqual($expected);
+        expect(array_is_list($row?->value ?? []))->toBeTrue();
+    });
+
+    it('clears home.features to an empty array via JSON empty array or null', function (?array $featuresPayload) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => [
+                ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ],
+        ]);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                'features' => $featuresPayload,
+            ],
+        ])->assertOk();
+
+        $row = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($row?->value)->toBe([]);
+
+        $publicData = $this->getJson('/api/site/settings')->assertOk()->json('data');
+        expect($publicData['home.features'])->toBe([]);
+    })->with([
+        'empty array' => [[]],
+        'explicit null' => [null],
+    ]);
+
+    it('clears home.features to an empty array via multipart empty string signal', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => [
+                ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ],
+        ]);
+
+        $this->post('/api/admin/site/settings', [
+            '_method' => 'PUT',
+            'home' => [
+                'features' => '',
+            ],
+        ])->assertOk();
+
+        $row = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($row?->value)->toBe([]);
+    });
+
+    it('clears home.features via empty string even without ConvertEmptyStringsToNull middleware', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => [
+                ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ],
+        ]);
+
+        $this->withoutMiddleware(ConvertEmptyStringsToNull::class)
+            ->post('/api/admin/site/settings', [
+                '_method' => 'PUT',
+                'home' => [
+                    'features' => '',
+                ],
+            ])->assertOk();
+
+        $row = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($row?->value)->toBe([]);
+    });
+
+    it('clears home.features and stores uploaded hero image in the same multipart request', function () {
+        Storage::fake('public');
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => [
+                ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ],
+        ]);
+
+        $this->post('/api/admin/site/settings', [
+            '_method' => 'PUT',
+            'home' => [
+                'features' => '',
+                'hero' => [
+                    'title' => 'Updated Hero Title',
+                    'image' => UploadedFile::fake()->image('hero-new.jpg'),
+                ],
+            ],
+        ])->assertOk();
+
+        $featuresRow = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($featuresRow?->value)->toBe([]);
+
+        $heroRow = SiteSetting::query()->where('key', 'home.hero')->first();
+        expect($heroRow)->not->toBeNull();
+        expect($heroRow->value['title'])->toBe('Updated Hero Title');
+        expect($heroRow->value)->toHaveKey('image');
+        Storage::disk('public')->assertExists($heroRow->value['image']);
+    });
+
+    it('clears home.features and stores uploaded image when no text field is sent in that image group', function (string $group) {
+        Storage::fake('public');
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => [
+                ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ],
+        ]);
+
+        $this->post('/api/admin/site/settings', [
+            '_method' => 'PUT',
+            'home' => [
+                'features' => '',
+                $group => [
+                    'image' => UploadedFile::fake()->image("{$group}.jpg"),
+                ],
+            ],
+        ])->assertOk();
+
+        $featuresRow = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($featuresRow?->value)->toBe([]);
+
+        $groupRow = SiteSetting::query()->where('key', "home.{$group}")->first();
+        expect($groupRow)->not->toBeNull();
+        expect($groupRow->value)->toHaveKey('image');
+        Storage::disk('public')->assertExists($groupRow->value['image']);
+    })->with([
+        'hero' => ['hero'],
+        'intro' => ['intro'],
+        'transport_cta' => ['transport_cta'],
+    ]);
+
+    it('preserves existing home.features on partial updates that omit home.features', function (array $payload) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $existingFeatures = [
+            ['title' => 'Destinasi Eksotis', 'body' => 'Body 1', 'icon' => 'Map'],
+            ['title' => 'Lokasi Unik', 'body' => 'Body 2', 'icon' => 'MapPin'],
+        ];
+
+        SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => $existingFeatures,
+        ]);
+
+        $this->putJson('/api/admin/site/settings', $payload)->assertOk();
+
+        $row = SiteSetting::query()->where('key', 'home.features')->first();
+        expect($row?->value)->toEqual($existingFeatures);
+    })->with([
+        'home.hero partial update' => [['home' => ['hero' => ['title' => 'Hero Only']]]],
+        'footer.contact partial update' => [['footer' => ['contact' => ['phone' => '08123456789']]]],
+    ]);
+
+    it('rejects non-empty non-array values for home.features with 422', function (mixed $invalidFeatures) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                'features' => $invalidFeatures,
+            ],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['home.features']);
+    })->with([
+        'non-empty string' => ['invalid'],
+        'zero string' => ['0'],
+        'integer' => [123],
+        'boolean false' => [false],
+    ]);
 });

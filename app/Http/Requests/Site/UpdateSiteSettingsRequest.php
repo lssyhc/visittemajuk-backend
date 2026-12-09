@@ -15,6 +15,20 @@ final class UpdateSiteSettingsRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $home = $this->input('home');
+
+        if (
+            is_array($home)
+            && array_key_exists('features', $home)
+            && ($home['features'] === null || $home['features'] === '')
+        ) {
+            $home['features'] = [];
+            $this->merge(['home' => $home]);
+        }
+    }
+
     public function rules(): array
     {
         return [
