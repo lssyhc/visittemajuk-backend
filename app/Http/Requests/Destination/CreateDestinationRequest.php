@@ -26,11 +26,11 @@ final class CreateDestinationRequest extends FormRequest
             'location' => ['required', 'string'],
             'locationMap' => ['nullable', 'string', 'max:512'],
             'openHours' => ['required', 'string', 'max:255'],
-            'facilities' => ['present', 'array'],
+            'facilities' => ['sometimes', 'nullable', 'array'],
             'facilities.*' => ['required', 'string', 'max:255'],
-            'activities' => ['present', 'array'],
+            'activities' => ['sometimes', 'nullable', 'array'],
             'activities.*' => ['required', 'string', 'max:255'],
-            'tips' => ['present', 'array'],
+            'tips' => ['sometimes', 'nullable', 'array'],
             'tips.*' => ['required', 'string', 'max:512'],
             'gallery' => ['sometimes', 'array'],
             'gallery.*' => ['image', 'mimes:jpg,jpeg,webp', 'max:1024'],
@@ -65,9 +65,9 @@ final class CreateDestinationRequest extends FormRequest
             'location' => (string) $validated['location'],
             'location_map' => isset($validated['locationMap']) ? (string) $validated['locationMap'] : null,
             'open_hours' => (string) $validated['openHours'],
-            'facilities' => array_values($validated['facilities']),
-            'activities' => array_values($validated['activities']),
-            'tips' => array_values($validated['tips']),
+            'facilities' => array_values($validated['facilities'] ?? []),
+            'activities' => array_values($validated['activities'] ?? []),
+            'tips' => array_values($validated['tips'] ?? []),
         ];
     }
 

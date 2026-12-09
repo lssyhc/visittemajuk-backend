@@ -27,7 +27,7 @@ final class UpdateAccomodationRequest extends FormRequest
             'location_map' => ['nullable', 'string', 'max:512'],
             'contacs' => ['required', 'string', 'max:255'],
             'siteUrl' => ['nullable', 'string', 'url', 'max:2048'],
-            'facilities' => ['present', 'array'],
+            'facilities' => ['sometimes', 'nullable', 'array'],
             'facilities.*' => ['required', 'string', 'max:255'],
             'roomTypes' => ['present', 'array'],
             'roomTypes.*.name' => ['required', 'string', 'max:255'],
@@ -79,7 +79,7 @@ final class UpdateAccomodationRequest extends FormRequest
             'location_map' => isset($validated['location_map']) ? (string) $validated['location_map'] : null,
             'contacs' => (string) $validated['contacs'],
             'site_url' => isset($validated['siteUrl']) ? (string) $validated['siteUrl'] : null,
-            'facilities' => array_values($validated['facilities']),
+            'facilities' => array_values($validated['facilities'] ?? []),
         ];
     }
 

@@ -31,7 +31,7 @@ final class SaveAccomodationRequest extends FormRequest
             'location_map' => ['nullable', 'string', 'max:512'],
             'contacs' => ['required', 'string', 'max:255'],
             'siteUrl' => ['nullable', 'string', 'url', 'max:2048'],
-            'facilities' => ['present', 'array'],
+            'facilities' => ['sometimes', 'nullable', 'array'],
             'facilities.*' => ['required', 'string', 'max:255'],
             'roomTypes' => ['present', 'array'],
             'roomTypes.*.name' => ['required', 'string', 'max:255'],
@@ -48,7 +48,6 @@ final class SaveAccomodationRequest extends FormRequest
             'image.max' => 'Ukuran gambar tidak boleh lebih dari 1 MB.',
             'category.in' => 'Kategori harus salah satu dari: resort, wisma, bungalow, homestay, villa.',
             'siteUrl.url' => 'URL website harus berupa URL yang valid.',
-            'facilities.present' => 'Fasilitas wajib diisi.',
             'facilities.*.string' => 'Fasilitas harus berupa string.',
             'roomTypes.present' => 'Tipe kamar wajib disediakan.',
             'roomTypes.*.name.required' => 'Nama tipe kamar wajib diisi.',
@@ -90,7 +89,7 @@ final class SaveAccomodationRequest extends FormRequest
             'location_map' => isset($validated['location_map']) ? (string) $validated['location_map'] : null,
             'contacs' => (string) $validated['contacs'],
             'site_url' => isset($validated['siteUrl']) ? (string) $validated['siteUrl'] : null,
-            'facilities' => array_values($validated['facilities']),
+            'facilities' => array_values($validated['facilities'] ?? []),
         ];
     }
 

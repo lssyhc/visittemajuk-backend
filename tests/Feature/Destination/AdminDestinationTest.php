@@ -141,6 +141,92 @@ describe('POST /api/admin/destinations', function () {
         Storage::disk('public')->assertExists($response->json('data.image'));
     });
 
+    it('creates a destination when optional array fields are omitted in multipart form data', function () {
+        Storage::fake('public');
+
+        $token = adminDestinationToken();
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/admin/destinations', [
+                'title' => 'Pantai Tanpa Array',
+                'description' => 'Pantai dengan array kosong.',
+                'fullDescription' => 'Pantai tanpa fasilitas, aktivitas, atau tips.',
+                'image' => UploadedFile::fake()->image('pantai.jpg'),
+                'category' => 'Pantai',
+                'price' => 'Rp 10.000',
+                'location' => 'Desa Temajuk',
+                'openHours' => '24 jam',
+            ]);
+
+        $response
+            ->assertCreated()
+            ->assertJsonPath('data.facilities', [])
+            ->assertJsonPath('data.activities', [])
+            ->assertJsonPath('data.tips', []);
+
+        $destination = Destination::query()->where('slug', 'pantai-tanpa-array')->firstOrFail();
+
+        expect($destination->facilities)->toBe([])
+            ->and($destination->activities)->toBe([])
+            ->and($destination->tips)->toBe([]);
+    });
+
+    it('creates a destination when optional array fields are null', function () {
+        Storage::fake('public');
+
+        $token = adminDestinationToken();
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/admin/destinations', [
+                'title' => 'Pantai Null Array',
+                'description' => 'Pantai dengan array null.',
+                'fullDescription' => 'Pantai dengan field array bernilai null.',
+                'image' => UploadedFile::fake()->image('pantai.jpg'),
+                'category' => 'Pantai',
+                'price' => 'Rp 10.000',
+                'location' => 'Desa Temajuk',
+                'openHours' => '24 jam',
+                'facilities' => null,
+                'activities' => null,
+                'tips' => null,
+            ]);
+
+        $response
+            ->assertCreated()
+            ->assertJsonPath('data.facilities', [])
+            ->assertJsonPath('data.activities', [])
+            ->assertJsonPath('data.tips', []);
+
+        $destination = Destination::query()->where('slug', 'pantai-null-array')->firstOrFail();
+
+        expect($destination->facilities)->toBe([])
+            ->and($destination->activities)->toBe([])
+            ->and($destination->tips)->toBe([]);
+    });
+
+    it('rejects non-array non-empty values for facilities, activities, and tips on create', function () {
+        Storage::fake('public');
+
+        $token = adminDestinationToken();
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/admin/destinations', [
+                'title' => 'Pantai Invalid Array',
+                'description' => 'Field array bukan array.',
+                'fullDescription' => 'Field array dikirim sebagai string.',
+                'image' => UploadedFile::fake()->image('pantai.jpg'),
+                'category' => 'Pantai',
+                'price' => 'Rp 10.000',
+                'location' => 'Desa Temajuk',
+                'openHours' => '24 jam',
+                'facilities' => 'parkir',
+                'activities' => 'berenang',
+                'tips' => 'bawa air',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['facilities', 'activities', 'tips']);
+    });
+
     it('rejects destination creation without an image', function () {
         $user = User::factory()->create();
         $token = $user->createToken('api-token', ['api:access'])->plainTextToken;
@@ -306,6 +392,124 @@ describe('POST /api/admin/destinations/{slug} (update)', function () {
             ->assertOk();
 
         Storage::disk('public')->assertMissing('destinations/old.jpg');
+    });
+
+    it('clears facilities, activities, and tips to empty arrays when omitted on multipart update', function () {
+        $token = adminDestinationToken();
+
+        $destination = Destination::query()->create([
+            'slug' => 'pantai-temajuk',
+            'title' => 'Pantai Temajuk',
+            'description' => 'desc',
+            'full_description' => 'full',
+            'image' => 'destinations/old.jpg',
+            'category' => 'Pantai',
+            'price' => 'Rp 10.000',
+            'location' => 'Desa Temajuk',
+            'open_hours' => '24 jam',
+            'facilities' => ['Area Parkir', 'Toilet'],
+            'activities' => ['Berenang'],
+            'tips' => ['Bawa sunblock'],
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/admin/destinations/pantai-temajuk', [
+                'title' => 'Pantai Temajuk',
+                'description' => 'desc',
+                'fullDescription' => 'full',
+                'category' => 'Pantai',
+                'price' => 'Rp 10.000',
+                'location' => 'Desa Temajuk',
+                'openHours' => '24 jam',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.facilities', [])
+            ->assertJsonPath('data.activities', [])
+            ->assertJsonPath('data.tips', []);
+
+        $destination->refresh();
+
+        expect($destination->facilities)->toBe([])
+            ->and($destination->activities)->toBe([])
+            ->and($destination->tips)->toBe([]);
+    });
+
+    it('clears facilities, activities, and tips to empty arrays when null on update', function () {
+        $token = adminDestinationToken();
+
+        $destination = Destination::query()->create([
+            'slug' => 'pantai-temajuk',
+            'title' => 'Pantai Temajuk',
+            'description' => 'desc',
+            'full_description' => 'full',
+            'image' => 'destinations/old.jpg',
+            'category' => 'Pantai',
+            'price' => 'Rp 10.000',
+            'location' => 'Desa Temajuk',
+            'open_hours' => '24 jam',
+            'facilities' => ['Area Parkir'],
+            'activities' => ['Berenang'],
+            'tips' => ['Bawa sunblock'],
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/admin/destinations/pantai-temajuk', [
+                'title' => 'Pantai Temajuk',
+                'description' => 'desc',
+                'fullDescription' => 'full',
+                'category' => 'Pantai',
+                'price' => 'Rp 10.000',
+                'location' => 'Desa Temajuk',
+                'openHours' => '24 jam',
+                'facilities' => null,
+                'activities' => null,
+                'tips' => null,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.facilities', [])
+            ->assertJsonPath('data.activities', [])
+            ->assertJsonPath('data.tips', []);
+
+        $destination->refresh();
+
+        expect($destination->facilities)->toBe([])
+            ->and($destination->activities)->toBe([])
+            ->and($destination->tips)->toBe([]);
+    });
+
+    it('rejects non-array non-empty values for facilities, activities, and tips on update', function () {
+        $token = adminDestinationToken();
+
+        Destination::query()->create([
+            'slug' => 'pantai-temajuk',
+            'title' => 'Pantai Temajuk',
+            'description' => 'desc',
+            'full_description' => 'full',
+            'image' => 'destinations/old.jpg',
+            'category' => 'Pantai',
+            'price' => 'Rp 10.000',
+            'location' => 'Desa Temajuk',
+            'open_hours' => '24 jam',
+            'facilities' => [],
+            'activities' => [],
+            'tips' => [],
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/admin/destinations/pantai-temajuk', [
+                'title' => 'Pantai Temajuk',
+                'description' => 'desc',
+                'fullDescription' => 'full',
+                'category' => 'Pantai',
+                'price' => 'Rp 10.000',
+                'location' => 'Desa Temajuk',
+                'openHours' => '24 jam',
+                'facilities' => 'parkir',
+                'activities' => 'berenang',
+                'tips' => 'bawa air',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['facilities', 'activities', 'tips']);
     });
 });
 
