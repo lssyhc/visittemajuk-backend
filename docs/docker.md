@@ -135,7 +135,7 @@ The only difference is the initial project setup. After the stack is running, th
 | Format Markdown/JSON/JS | `docker compose exec tools npm run format:check` | `npm run format:check` on the host      |
 | Apply migrations        | `docker compose exec app php artisan migrate`    | `php artisan migrate`                   |
 
-Once the stack is up, you edit files on the host either way. The `app` and `node` containers read through the bind mount `./:/workspace`, so file changes are picked up without rebuilding.
+Once the stack is up, you edit files on the host either way. The `app` and `node` containers read through the bind mount `./:/workspace`, so code changes are picked up without rebuilding. Changes to the host `.env` file require `docker compose restart app`, because `app` runs `php artisan serve --no-reload` to preserve container environment variables.
 
 ## Daily workflow with Docker
 
