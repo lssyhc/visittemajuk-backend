@@ -6,8 +6,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ChangePasswordRequest;
+use App\Http\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\NewAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 final class ChangePasswordController extends Controller
@@ -24,11 +27,22 @@ final class ChangePasswordController extends Controller
             );
         }
 
-        $user->password = (string) $request->validated('password');
-        $user->save();
-        $user->tokens()->delete();
+        $newPassword = (string) $request->validated('password');
+
+        /** @var NewAccessToken $newToken */
+        $newToken = DB::transaction(function () use ($user, $newPassword): NewAccessToken {
+            $user->password = $newPassword;
+            $user->save();
+            $user->tokens()->delete();
+
+            return $user->createApiToken();
+        });
 
         return $this->successResponse(
+            data: [
+                'user' => new UserResource($user),
+                'token' => $newToken->plainTextToken,
+            ],
             message: 'Password berhasil diperbarui.',
         );
     }
