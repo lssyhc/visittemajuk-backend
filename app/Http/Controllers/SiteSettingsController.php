@@ -62,8 +62,8 @@ final class SiteSettingsController extends Controller
 
         $this->writeArray(self::KEY_SECTION_TITLES, $validated['home']['section_titles'] ?? null);
         $this->writeMixed(self::KEY_FEATURES, $validated['home']['features'] ?? null);
-        $this->writeArray(self::KEY_BRAND, $request->input('footer.brand'));
-        $this->writeArray(self::KEY_CONTACT, $request->input('footer.contact'));
+        $this->writeArray(self::KEY_BRAND, $validated['footer']['brand'] ?? null);
+        $this->writeArray(self::KEY_CONTACT, $validated['footer']['contact'] ?? null);
 
         $this->writeWithImage(self::KEY_HERO, $validated['home']['hero'] ?? null, $request);
         $this->writeWithImage(self::KEY_INTRO, $validated['home']['intro'] ?? null, $request);
@@ -101,8 +101,6 @@ final class SiteSettingsController extends Controller
         foreach ($data as $k => $v) {
             if (is_scalar($v)) {
                 $payload[$k] = is_string($v) ? strip_tags($v) : $v;
-            } elseif (is_array($v)) {
-                $payload[$k] = json_encode($v);
             }
         }
 

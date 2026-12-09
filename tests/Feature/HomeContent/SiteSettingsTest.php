@@ -231,4 +231,184 @@ describe('PUT /api/admin/site/settings', function () {
         'null' => [null],
         'empty string' => [''],
     ]);
+
+    it('ignores unregistered keys under footer.brand and footer.contact when no settings exist', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'footer' => [
+                'brand' => [
+                    'key_bebas' => ['<script>alert(1)</script>'],
+                ],
+                'contact' => [
+                    'ekstra' => 'nilai',
+                ],
+            ],
+        ])->assertOk();
+
+        expect(SiteSetting::query()->where('key', 'footer.brand')->exists())->toBeFalse();
+        expect(SiteSetting::query()->where('key', 'footer.contact')->exists())->toBeFalse();
+
+        $publicData = $this->getJson('/api/site/settings')->assertOk()->json('data');
+        expect($publicData)->not->toHaveKey('footer.brand');
+        expect($publicData)->not->toHaveKey('footer.contact');
+    });
+
+    it('ignores unregistered keys under footer.brand and footer.contact and preserves existing settings', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $existingBrand = ['brand_text' => 'Visit Temajuk', 'tagline' => 'Surga Tersembunyi'];
+        $existingContact = ['address' => 'Desa Temajuk', 'phone' => '08123456789', 'email' => 'info@temajuk.id'];
+
+        SiteSetting::query()->create([
+            'key' => 'footer.brand',
+            'value' => $existingBrand,
+        ]);
+        SiteSetting::query()->create([
+            'key' => 'footer.contact',
+            'value' => $existingContact,
+        ]);
+
+        $this->putJson('/api/admin/site/settings', [
+            'footer' => [
+                'brand' => [
+                    'key_bebas' => ['<script>alert(1)</script>'],
+                ],
+                'contact' => [
+                    'ekstra' => 'nilai',
+                ],
+            ],
+        ])->assertOk();
+
+        $brand = SiteSetting::query()->where('key', 'footer.brand')->first();
+        expect($brand?->value)->toEqual($existingBrand);
+
+        $contact = SiteSetting::query()->where('key', 'footer.contact')->first();
+        expect($contact?->value)->toEqual($existingContact);
+
+        $publicData = $this->getJson('/api/site/settings')->assertOk()->json('data');
+        expect($publicData['footer.brand'])->not->toHaveKey('key_bebas');
+        expect($publicData['footer.contact'])->not->toHaveKey('ekstra');
+    });
+
+    it('saves only registered keys when footer.brand and footer.contact contain mixed keys', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $expectedBrand = [
+            'brand_text' => 'Visit Temajuk',
+            'tagline' => 'Wisata Pantai Kalbar',
+        ];
+        $expectedContact = [
+            'address' => 'Desa Temajuk, Sambas',
+            'phone' => '+62 812-3456-7890',
+            'email' => 'kontak@temajuk.id',
+        ];
+
+        $this->putJson('/api/admin/site/settings', [
+            'footer' => [
+                'brand' => [
+                    ...$expectedBrand,
+                    'key_bebas' => ['<script>alert(1)</script>'],
+                    'ekstra_string' => 'tidak boleh tersimpan',
+                ],
+                'contact' => [
+                    ...$expectedContact,
+                    'ekstra' => 'nilai',
+                    'ekstra_array' => ['<b>x</b>'],
+                ],
+            ],
+        ])->assertOk();
+
+        $brand = SiteSetting::query()->where('key', 'footer.brand')->first();
+        expect($brand?->value)->toEqual($expectedBrand);
+
+        $contact = SiteSetting::query()->where('key', 'footer.contact')->first();
+        expect($contact?->value)->toEqual($expectedContact);
+
+        $publicData = $this->getJson('/api/site/settings')->assertOk()->json('data');
+        expect($publicData['footer.brand'])->toEqual($expectedBrand);
+        expect($publicData['footer.contact'])->toEqual($expectedContact);
+    });
+
+    it('rejects invalid footer.brand and footer.contact field values with 422', function (array $footerPayload, string $errorField) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'footer' => $footerPayload,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([$errorField]);
+
+        expect(SiteSetting::query()->whereIn('key', ['footer.brand', 'footer.contact'])->exists())->toBeFalse();
+    })->with([
+        'brand tagline as array' => [
+            ['brand' => ['tagline' => ['<script>alert(1)</script>']]],
+            'footer.brand.tagline',
+        ],
+        'brand brand_text as array' => [
+            ['brand' => ['brand_text' => ['Visit Temajuk']]],
+            'footer.brand.brand_text',
+        ],
+        'brand tagline exceeding max length' => [
+            ['brand' => ['tagline' => str_repeat('a', 513)]],
+            'footer.brand.tagline',
+        ],
+        'brand brand_text exceeding max length' => [
+            ['brand' => ['brand_text' => str_repeat('a', 256)]],
+            'footer.brand.brand_text',
+        ],
+        'contact address as array' => [
+            ['contact' => ['address' => ['Desa Temajuk']]],
+            'footer.contact.address',
+        ],
+        'contact address exceeding max length' => [
+            ['contact' => ['address' => str_repeat('a', 513)]],
+            'footer.contact.address',
+        ],
+        'contact phone exceeding max length' => [
+            ['contact' => ['phone' => str_repeat('1', 65)]],
+            'footer.contact.phone',
+        ],
+        'contact email with invalid format' => [
+            ['contact' => ['email' => 'bukan-email']],
+            'footer.contact.email',
+        ],
+        'contact email exceeding max length' => [
+            [
+                'contact' => [
+                    'email' => str_repeat('a', 60).'@'.str_repeat('b', 60).'.'.str_repeat('c', 60).'.'.str_repeat('d', 60).'.visittemajuk.id',
+                ],
+            ],
+            'footer.contact.email',
+        ],
+    ]);
+
+    it('strips HTML tags from footer.brand and footer.contact string fields', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $this->putJson('/api/admin/site/settings', [
+            'footer' => [
+                'brand' => [
+                    'brand_text' => '<b>Visit Temajuk</b>',
+                    'tagline' => '<script>alert(1)</script>Surga <em>Tersembunyi</em>',
+                ],
+                'contact' => [
+                    'address' => '<p>Desa Temajuk</p>',
+                    'phone' => '<span>08123456789</span>',
+                ],
+            ],
+        ])->assertOk();
+
+        $brand = SiteSetting::query()->where('key', 'footer.brand')->first();
+        expect($brand?->value)->toEqual([
+            'brand_text' => 'Visit Temajuk',
+            'tagline' => 'alert(1)Surga Tersembunyi',
+        ]);
+
+        $contact = SiteSetting::query()->where('key', 'footer.contact')->first();
+        expect($contact?->value)->toEqual([
+            'address' => 'Desa Temajuk',
+            'phone' => '08123456789',
+        ]);
+    });
 });
