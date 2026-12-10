@@ -34,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $serverErrorMessage = 'Terjadi kesalahan pada server. Silakan coba lagi nanti.';
+
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e): bool {
             return $request->expectsJson() || $request->is('api/*');
         });
@@ -58,7 +60,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return null;
         });
 
-        $exceptions->renderable(function (HttpExceptionInterface $e, Request $request): ?JsonResponse {
+        $exceptions->renderable(function (HttpExceptionInterface $e, Request $request) use ($serverErrorMessage): ?JsonResponse {
             if ($request->expectsJson() || $request->is('api/*')) {
                 $statusCode = $e->getStatusCode();
                 $message = match ($statusCode) {
@@ -68,7 +70,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     Response::HTTP_METHOD_NOT_ALLOWED => 'Metode HTTP tidak diizinkan.',
                     Response::HTTP_REQUEST_ENTITY_TOO_LARGE => 'Ukuran data yang dikirim terlalu besar.',
                     Response::HTTP_TOO_MANY_REQUESTS => 'Terlalu banyak percobaan. Silakan coba lagi nanti.',
-                    Response::HTTP_INTERNAL_SERVER_ERROR => 'Terjadi kesalahan pada server. Silakan coba lagi nanti.',
+                    Response::HTTP_INTERNAL_SERVER_ERROR => $serverErrorMessage,
                     Response::HTTP_SERVICE_UNAVAILABLE => 'Layanan sedang tidak tersedia. Silakan coba lagi nanti.',
                     default => 'Terjadi kesalahan.',
                 };
@@ -86,7 +88,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return null;
         });
 
-        $exceptions->renderable(function (Throwable $e, Request $request): ?JsonResponse {
+        $exceptions->renderable(function (Throwable $e, Request $request) use ($serverErrorMessage): ?JsonResponse {
             if (! $request->expectsJson() && ! $request->is('api/*')) {
                 return null;
             }
@@ -105,7 +107,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ] : [];
 
             return ApiResponse::error(
-                message: 'Terjadi kesalahan pada server. Silakan coba lagi nanti.',
+                message: $serverErrorMessage,
                 status: Response::HTTP_INTERNAL_SERVER_ERROR,
                 meta: $meta,
             );

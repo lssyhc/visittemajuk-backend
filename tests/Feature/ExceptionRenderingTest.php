@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-const SERVER_ERROR_MESSAGE = 'Terjadi kesalahan pada server. Silakan coba lagi nanti.';
+const EXCEPTION_RENDERING_SERVER_ERROR_MESSAGE = 'Terjadi kesalahan pada server. Silakan coba lagi nanti.';
 
 describe('Exception Rendering', function () {
     it('renders 404 for non-existent API route', function () {
@@ -86,7 +86,7 @@ describe('Exception Rendering', function () {
             ->assertStatus(500)
             ->assertExactJson([
                 'success' => false,
-                'message' => SERVER_ERROR_MESSAGE,
+                'message' => EXCEPTION_RENDERING_SERVER_ERROR_MESSAGE,
                 'errors' => null,
             ]);
 
@@ -100,7 +100,7 @@ describe('Exception Rendering', function () {
         $response = $this->getJson('/api/runtime-exception-probe')
             ->assertStatus(500)
             ->assertJsonPath('success', false)
-            ->assertJsonPath('message', SERVER_ERROR_MESSAGE)
+            ->assertJsonPath('message', EXCEPTION_RENDERING_SERVER_ERROR_MESSAGE)
             ->assertJsonPath('errors', null)
             ->assertJsonPath('meta.debug.exception', RuntimeException::class)
             ->assertJsonPath('meta.debug.message', 'Secret database detail')
@@ -119,7 +119,7 @@ describe('Exception Rendering', function () {
             ->assertStatus(500)
             ->assertExactJson([
                 'success' => false,
-                'message' => SERVER_ERROR_MESSAGE,
+                'message' => EXCEPTION_RENDERING_SERVER_ERROR_MESSAGE,
                 'errors' => null,
             ]);
     });
