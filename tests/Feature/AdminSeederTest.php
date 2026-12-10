@@ -15,6 +15,8 @@ describe('DatabaseSeeder', function () {
     });
 
     it('creates the reference admin account', function () {
+        config(['auth.admin_seed_password' => null]);
+
         $this->seed(DatabaseSeeder::class);
 
         $admin = User::query()
@@ -29,6 +31,8 @@ describe('DatabaseSeeder', function () {
     });
 
     it('keeps a changed admin password when seeding again', function () {
+        config(['auth.admin_seed_password' => null]);
+
         $this->seed(DatabaseSeeder::class);
 
         User::query()->where('username', 'admin')->sole()

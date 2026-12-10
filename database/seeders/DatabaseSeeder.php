@@ -15,6 +15,8 @@ final class DatabaseSeeder extends Seeder
 
     private const int MIN_ADMIN_PASSWORD_LENGTH = 8;
 
+    private const string LOCAL_FALLBACK_ADMIN_PASSWORD = 'temajuk2024';
+
     /**
      * Seed the application's database.
      */
@@ -67,6 +69,6 @@ final class DatabaseSeeder extends Seeder
             ));
         }
 
-        return 'temajuk2024';
+        return self::LOCAL_FALLBACK_ADMIN_PASSWORD;
     }
 }
