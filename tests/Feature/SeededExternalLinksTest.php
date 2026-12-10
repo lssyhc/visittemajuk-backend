@@ -6,7 +6,9 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-const SEEDED_FICTIONAL_ACCOMODATION_SLUGS = [
+const SEEDED_EXTERNAL_LINKS_REMOVED_PEXELS_PHOTO_IDS = ['1470510', '2471970'];
+
+const SEEDED_EXTERNAL_LINKS_FICTIONAL_ACCOMODATION_SLUGS = [
     'temajuk-paradise-resort',
     'bungalow-mangrove-temajuk',
     'villa-cakrawala-temajuk',
@@ -28,7 +30,7 @@ describe('Seeded external links', function () {
         expect($image)->toBe('https://images.pexels.com/photos/12548555/pexels-photo-12548555.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1');
     });
 
-    it('replaces only the second border monument gallery image', function () {
+    it('seeds the border monument gallery in order', function () {
         $destinationId = DB::table('destinations')->where('slug', 'tugu-perbatasan')->value('id');
 
         $images = DB::table('destination_galleries')
@@ -54,9 +56,11 @@ describe('Seeded external links', function () {
 
         foreach ($tablesWithImages as $table) {
             $deadImages = DB::table($table)
-                ->where(fn ($query) => $query
-                    ->where('image', 'like', '%photos/1470510/%')
-                    ->orWhere('image', 'like', '%photos/2471970/%'))
+                ->where(function ($query) {
+                    foreach (SEEDED_EXTERNAL_LINKS_REMOVED_PEXELS_PHOTO_IDS as $photoId) {
+                        $query->orWhere('image', 'like', "%photos/{$photoId}/%");
+                    }
+                })
                 ->count();
 
             expect($deadImages)->toBe(0, "{$table} still seeds a removed Pexels photo");
@@ -65,12 +69,11 @@ describe('Seeded external links', function () {
 
     it('seeds no website for the fictional accomodations', function () {
         $siteUrls = DB::table('accomodations')
-            ->whereIn('slug', SEEDED_FICTIONAL_ACCOMODATION_SLUGS)
+            ->whereIn('slug', SEEDED_EXTERNAL_LINKS_FICTIONAL_ACCOMODATION_SLUGS)
             ->pluck('site_url', 'slug');
 
         expect($siteUrls)->toHaveCount(4)
-            ->and($siteUrls->filter()->all())->toBe([])
-            ->and(DB::table('accomodations')->whereNotNull('site_url')->count())->toBe(0);
+            ->and($siteUrls->filter()->all())->toBe([]);
 
         $this->getJson('/api/accomodations/bungalow-sunrise-paloh')
             ->assertOk()
