@@ -89,6 +89,29 @@ final class SiteSettingsController extends Controller
     }
 
     /**
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $excludedKeys
+     * @return array<string, mixed>
+     */
+    private function sanitizeFlatPayload(array $data, array $excludedKeys = []): array
+    {
+        $payload = [];
+        foreach ($data as $k => $v) {
+            if (in_array($k, $excludedKeys, true)) {
+                continue;
+            }
+
+            if ($v === null) {
+                $payload[$k] = null;
+            } elseif (is_scalar($v)) {
+                $payload[$k] = is_string($v) ? strip_tags($v) : $v;
+            }
+        }
+
+        return $payload;
+    }
+
+    /**
      * @param  array<string, mixed>|null  $data
      */
     private function writeArray(string $key, ?array $data): void
@@ -97,12 +120,7 @@ final class SiteSettingsController extends Controller
             return;
         }
 
-        $payload = [];
-        foreach ($data as $k => $v) {
-            if (is_scalar($v)) {
-                $payload[$k] = is_string($v) ? strip_tags($v) : $v;
-            }
-        }
+        $payload = $this->sanitizeFlatPayload($data);
 
         if ($payload === []) {
             return;
@@ -147,17 +165,13 @@ final class SiteSettingsController extends Controller
             return;
         }
 
-        $payload = [];
-        foreach ($data as $k => $v) {
-            if ($k === 'image') {
-                continue;
-            }
-            if (is_scalar($v)) {
-                $payload[$k] = is_string($v) ? strip_tags($v) : $v;
-            }
-        }
+        $payload = $this->sanitizeFlatPayload($data, ['image']);
 
         $file = $this->extractFileForKey($request, $key);
+
+        if ($payload === [] && $file === null) {
+            return;
+        }
 
         $existing = SiteSetting::query()->where('key', $key)->first();
 
@@ -179,12 +193,10 @@ final class SiteSettingsController extends Controller
             $payload = array_merge($existingValue, $payload);
         }
 
-        if ($payload !== []) {
-            SiteSetting::query()->updateOrCreate(
-                ['key' => $key],
-                ['value' => $payload],
-            );
-        }
+        SiteSetting::query()->updateOrCreate(
+            ['key' => $key],
+            ['value' => $payload],
+        );
     }
 
     private function extractFileForKey(Request $request, string $key): mixed

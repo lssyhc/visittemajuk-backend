@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
@@ -35,6 +36,12 @@ describe('PUT /api/admin/site/settings', function () {
         'hero' => ['hero'],
         'transport_cta' => ['transport_cta'],
     ];
+
+    $assertStoredJsonObject = static function (string $key): void {
+        $rawJson = DB::table('site_settings')->where('key', $key)->value('value');
+        expect(is_string($rawJson))->toBeTrue();
+        expect(str_starts_with(trim($rawJson), '{'))->toBeTrue();
+    };
 
     it('requires authentication', function () {
         $this->putJson('/api/admin/site/settings', [])
@@ -678,4 +685,275 @@ describe('PUT /api/admin/site/settings', function () {
         'integer' => [123],
         'boolean false' => [false],
     ]);
+
+    it('clears individual text fields to null via JSON null, JSON empty string, and multipart empty string', function (
+        string $groupKey,
+        string $field,
+        string $mode,
+    ) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $initialValues = [
+            'home.hero' => [
+                'title' => 'Visit Temajuk',
+                'subtitle' => 'Surga Tersembunyi',
+                'button_text' => 'Jelajahi',
+                'button_link' => '/destinasi',
+                'image' => 'home/hero-existing.jpg',
+            ],
+            'home.intro' => [
+                'title' => 'Tentang Temajuk',
+                'body' => 'Deskripsi lama.',
+                'image' => 'home/intro-existing.jpg',
+            ],
+            'home.transport_cta' => [
+                'title' => 'Panduan Transportasi',
+                'body' => 'Info transportasi.',
+                'button_text' => 'Lihat Panduan',
+                'button_link' => '/transportasi',
+                'image' => 'home/cta-existing.jpg',
+            ],
+            'home.section_titles' => [
+                'destinations' => 'Destinasi Populer',
+                'accommodations' => 'Akomodasi',
+                'photo_spots' => 'Spot Foto',
+                'testimonials' => 'Ulasan',
+                'features' => 'Keunggulan Temajuk',
+            ],
+            'footer.brand' => [
+                'brand_text' => 'Visit Temajuk',
+                'tagline' => 'Tagline lama',
+            ],
+            'footer.contact' => [
+                'address' => 'Desa Temajuk',
+                'phone' => '+62 812-0000-0000',
+                'email' => 'info@visittemajuk.id',
+            ],
+        ];
+
+        SiteSetting::query()->create([
+            'key' => $groupKey,
+            'value' => $initialValues[$groupKey],
+        ]);
+
+        [$root, $section] = explode('.', $groupKey, 2);
+        $clearValue = $mode === 'json-null' ? null : '';
+
+        if ($mode === 'multipart-empty') {
+            $this->post('/api/admin/site/settings', [
+                '_method' => 'PUT',
+                $root => [
+                    $section => [
+                        $field => '',
+                    ],
+                ],
+            ])->assertOk();
+        } else {
+            $this->putJson('/api/admin/site/settings', [
+                $root => [
+                    $section => [
+                        $field => $clearValue,
+                    ],
+                ],
+            ])->assertOk();
+        }
+
+        $expected = $initialValues[$groupKey];
+        $expected[$field] = null;
+
+        $row = SiteSetting::query()->where('key', $groupKey)->first();
+        expect($row)->not->toBeNull();
+        expect($row->value)->toEqual($expected);
+        expect(array_key_exists($field, $row->value))->toBeTrue();
+        expect($row->value[$field])->toBeNull();
+
+        $publicData = $this->getJson('/api/site/settings')->assertOk()->json('data');
+        expect($publicData[$groupKey])->toEqual($expected);
+    })->with([
+        'home.hero.subtitle' => ['home.hero', 'subtitle'],
+        'home.hero.button_text' => ['home.hero', 'button_text'],
+        'home.intro.body' => ['home.intro', 'body'],
+        'home.transport_cta.title' => ['home.transport_cta', 'title'],
+        'home.section_titles.features' => ['home.section_titles', 'features'],
+        'footer.brand.tagline' => ['footer.brand', 'tagline'],
+        'footer.contact.phone' => ['footer.contact', 'phone'],
+        'footer.contact.email' => ['footer.contact', 'email'],
+    ])->with([
+        'json null' => ['json-null'],
+        'json empty string' => ['json-empty'],
+        'multipart empty string' => ['multipart-empty'],
+    ]);
+
+    it('clears all text fields in an image group while preserving the stored image and JSON object shape', function (
+        string $section,
+        array $initialValue,
+        array $clearPayload,
+        array $expectedValue,
+    ) use ($assertStoredJsonObject) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $key = "home.{$section}";
+        SiteSetting::query()->create([
+            'key' => $key,
+            'value' => $initialValue,
+        ]);
+
+        $this->post('/api/admin/site/settings', [
+            '_method' => 'PUT',
+            'home' => [
+                $section => $clearPayload,
+            ],
+        ])->assertOk();
+
+        $row = SiteSetting::query()->where('key', $key)->first();
+        expect($row)->not->toBeNull();
+        expect($row->value)->toEqual($expectedValue);
+
+        $assertStoredJsonObject($key);
+    })->with([
+        'home.hero' => [
+            'hero',
+            [
+                'title' => 'Visit Temajuk',
+                'subtitle' => 'Surga Tersembunyi',
+                'button_text' => 'Jelajahi',
+                'button_link' => '/destinasi',
+                'image' => 'home/hero-keep.jpg',
+            ],
+            [
+                'title' => '',
+                'subtitle' => '',
+                'button_text' => '',
+                'button_link' => '',
+            ],
+            [
+                'title' => null,
+                'subtitle' => null,
+                'button_text' => null,
+                'button_link' => null,
+                'image' => 'home/hero-keep.jpg',
+            ],
+        ],
+        'home.intro' => [
+            'intro',
+            [
+                'title' => 'Tentang Temajuk',
+                'body' => 'Deskripsi singkat.',
+                'image' => 'home/intro-keep.jpg',
+            ],
+            [
+                'title' => '',
+                'body' => '',
+            ],
+            [
+                'title' => null,
+                'body' => null,
+                'image' => 'home/intro-keep.jpg',
+            ],
+        ],
+        'home.transport_cta' => [
+            'transport_cta',
+            [
+                'title' => 'Transportasi',
+                'body' => 'Info jalur darat.',
+                'button_text' => 'Selengkapnya',
+                'button_link' => '/transportasi',
+                'image' => 'home/cta-keep.jpg',
+            ],
+            [
+                'title' => '',
+                'body' => '',
+                'button_text' => '',
+                'button_link' => '',
+            ],
+            [
+                'title' => null,
+                'body' => null,
+                'button_text' => null,
+                'button_link' => null,
+                'image' => 'home/cta-keep.jpg',
+            ],
+        ],
+    ]);
+
+    it('clears all fields in footer.brand and footer.contact and stores JSON objects with null values', function () use ($assertStoredJsonObject) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        SiteSetting::query()->create([
+            'key' => 'footer.brand',
+            'value' => ['brand_text' => 'Visit Temajuk', 'tagline' => 'Surga Kalbar'],
+        ]);
+        SiteSetting::query()->create([
+            'key' => 'footer.contact',
+            'value' => [
+                'address' => 'Desa Temajuk',
+                'phone' => '+62 812-3456-7890',
+                'email' => 'info@visittemajuk.id',
+            ],
+        ]);
+
+        $this->putJson('/api/admin/site/settings', [
+            'footer' => [
+                'brand' => ['brand_text' => null, 'tagline' => null],
+                'contact' => ['address' => null, 'phone' => null, 'email' => null],
+            ],
+        ])->assertOk();
+
+        $brand = SiteSetting::query()->where('key', 'footer.brand')->first();
+        expect($brand?->value)->toEqual(['brand_text' => null, 'tagline' => null]);
+
+        $contact = SiteSetting::query()->where('key', 'footer.contact')->first();
+        expect($contact?->value)->toEqual(['address' => null, 'phone' => null, 'email' => null]);
+
+        foreach (['footer.brand', 'footer.contact'] as $key) {
+            $assertStoredJsonObject($key);
+        }
+    });
+
+    it('preserves omitted keys within a group and untouched groups during a partial update', function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $initialHero = [
+            'title' => 'Judul Lama',
+            'subtitle' => 'Subjudul Lama',
+            'button_text' => 'Jelajahi',
+            'button_link' => '/destinasi',
+            'image' => 'home/hero-keep.jpg',
+        ];
+        $initialSectionTitles = [
+            'destinations' => 'Destinasi Populer',
+            'accommodations' => 'Akomodasi',
+            'photo_spots' => 'Spot Foto',
+            'testimonials' => 'Ulasan',
+            'features' => 'Keunggulan',
+        ];
+        $initialBrand = [
+            'brand_text' => 'Visit Temajuk',
+            'tagline' => 'Tagline Lama',
+        ];
+
+        SiteSetting::query()->create(['key' => 'home.hero', 'value' => $initialHero]);
+        SiteSetting::query()->create(['key' => 'home.section_titles', 'value' => $initialSectionTitles]);
+        SiteSetting::query()->create(['key' => 'footer.brand', 'value' => $initialBrand]);
+
+        $this->putJson('/api/admin/site/settings', [
+            'home' => [
+                'hero' => [
+                    'title' => 'Judul Baru',
+                ],
+            ],
+        ])->assertOk();
+
+        $hero = SiteSetting::query()->where('key', 'home.hero')->first();
+        expect($hero?->value)->toEqual([
+            ...$initialHero,
+            'title' => 'Judul Baru',
+        ]);
+
+        $sectionTitles = SiteSetting::query()->where('key', 'home.section_titles')->first();
+        expect($sectionTitles?->value)->toEqual($initialSectionTitles);
+
+        $brand = SiteSetting::query()->where('key', 'footer.brand')->first();
+        expect($brand?->value)->toEqual($initialBrand);
+    });
 });
