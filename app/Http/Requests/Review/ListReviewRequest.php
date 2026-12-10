@@ -79,6 +79,9 @@ final class ListReviewRequest extends FormRequest
         return $value === '' ? null : $value;
     }
 
+    /**
+     * The destination id resolved by the after() validation hook, or null when no filter was given.
+     */
     public function destination(): ?int
     {
         return $this->destinationId;
@@ -108,7 +111,8 @@ final class ListReviewRequest extends FormRequest
 
     /**
      * Resolve by slug first so numeric slugs win over a matching id, then fall
-     * back to a strictly positive integer id.
+     * back to a strictly positive integer id. The regex rejects forms such as
+     * "+1" that filter_var accepts, and filter_var rejects values that overflow int.
      */
     private function resolveDestinationId(string $value): ?int
     {

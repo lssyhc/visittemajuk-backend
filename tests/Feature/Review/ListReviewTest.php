@@ -97,7 +97,7 @@ describe('GET /api/reviews?search=', function () {
     ]);
 });
 
-function insertReviewListDestination(int $id, string $slug): void
+function insertDestinationWithReview(int $id, string $slug): void
 {
     DB::table('destinations')->insert([
         'id' => $id,
@@ -127,8 +127,8 @@ function insertReviewListDestination(int $id, string $slug): void
 
 describe('GET /api/reviews?destination=', function () {
     beforeEach(function () {
-        insertReviewListDestination(1, 'pantai-temajuk');
-        insertReviewListDestination(2, 'bukit-maung');
+        insertDestinationWithReview(1, 'pantai-temajuk');
+        insertDestinationWithReview(2, 'bukit-maung');
     });
 
     it('filters reviews by an existing destination slug or id', function (string $destination) {
@@ -143,8 +143,8 @@ describe('GET /api/reviews?destination=', function () {
     ]);
 
     it('prefers a numeric slug over a destination whose id equals it', function () {
-        insertReviewListDestination(7, '2025');
-        insertReviewListDestination(2025, 'pulau-datok');
+        insertDestinationWithReview(7, '2025');
+        insertDestinationWithReview(2025, 'pulau-datok');
 
         $this->getJson('/api/reviews?destination=2025')
             ->assertOk()
@@ -162,6 +162,7 @@ describe('GET /api/reviews?destination=', function () {
         'fraction above one' => '1.5',
         'negative' => '-1',
         'leading zero' => '01',
+        'explicit plus sign' => '+1',
         'scientific notation' => '1e2',
         'missing id' => '99999',
         'integer overflow' => '99999999999999999999999',
