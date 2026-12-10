@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 
-function attemptLogin(string $clientIp, mixed $username, ?string $proxyIp = null): TestResponse
+function attemptRateLimitedLogin(string $clientIp, mixed $username, ?string $proxyIp = null): TestResponse
 {
     $test = test();
 
@@ -33,27 +33,32 @@ describe('Trusted proxies', function () {
     });
 
     it('reads trusted proxies from TRUSTED_PROXIES', function (?string $value) {
-        $previous = $_SERVER['TRUSTED_PROXIES'] ?? null;
+        $previous = getenv('TRUSTED_PROXIES');
+
+        putenv('TRUSTED_PROXIES');
+        unset($_ENV['TRUSTED_PROXIES'], $_SERVER['TRUSTED_PROXIES']);
 
         try {
-            if ($value === null) {
-                unset($_SERVER['TRUSTED_PROXIES']);
-            } else {
-                $_SERVER['TRUSTED_PROXIES'] = $value;
+            if ($value !== null) {
+                putenv('TRUSTED_PROXIES='.$value);
             }
 
             expect(require config_path('trustedproxy.php'))->toBe(['proxies' => $value]);
         } finally {
-            if ($previous === null) {
-                unset($_SERVER['TRUSTED_PROXIES']);
-            } else {
-                $_SERVER['TRUSTED_PROXIES'] = $previous;
+            putenv('TRUSTED_PROXIES');
+
+            if (is_string($previous)) {
+                putenv('TRUSTED_PROXIES='.$previous);
             }
         }
     })->with([
         'list' => ['10.0.0.5,172.16.0.0/12'],
         'unset' => [null],
     ]);
+
+    it('documents an empty TRUSTED_PROXIES in the environment example', function () {
+        expect(file_get_contents(base_path('.env.example')))->toContain("\nTRUSTED_PROXIES=\n");
+    });
 
     it('ignores X-Forwarded-For when no proxy is trusted', function (?string $proxies) {
         config(['trustedproxy.proxies' => $proxies]);
@@ -89,11 +94,11 @@ describe('Trusted proxies', function () {
         User::factory()->create(['username' => 'admin']);
 
         for ($i = 0; $i < 5; $i++) {
-            attemptLogin('203.0.113.7', 'admin', proxyIp: '10.0.0.5')->assertUnauthorized();
+            attemptRateLimitedLogin('203.0.113.7', 'admin', proxyIp: '10.0.0.5')->assertUnauthorized();
         }
 
-        attemptLogin('203.0.113.7', 'admin', proxyIp: '10.0.0.5')->assertTooManyRequests();
-        attemptLogin('203.0.113.8', 'admin', proxyIp: '10.0.0.5')->assertUnauthorized();
+        attemptRateLimitedLogin('203.0.113.7', 'admin', proxyIp: '10.0.0.5')->assertTooManyRequests();
+        attemptRateLimitedLogin('203.0.113.8', 'admin', proxyIp: '10.0.0.5')->assertUnauthorized();
     });
 });
 
@@ -124,11 +129,11 @@ describe('Rate Limiting', function () {
         User::factory()->create(['username' => 'editor']);
 
         for ($i = 0; $i < 5; $i++) {
-            attemptLogin('198.51.100.20', 'admin')->assertUnauthorized();
+            attemptRateLimitedLogin('198.51.100.20', 'admin')->assertUnauthorized();
         }
 
-        attemptLogin('198.51.100.20', 'admin')->assertTooManyRequests();
-        attemptLogin('198.51.100.20', 'editor')->assertUnauthorized();
+        attemptRateLimitedLogin('198.51.100.20', 'admin')->assertTooManyRequests();
+        attemptRateLimitedLogin('198.51.100.20', 'editor')->assertUnauthorized();
     });
 
     it('limits attempts per account across ips and collation variants', function () {
@@ -137,10 +142,10 @@ describe('Rate Limiting', function () {
         $variants = ['admin', 'ADMIN', 'admín', 'ａｄｍｉｎ', "ad\u{200B}min"];
 
         for ($i = 0; $i < 10; $i++) {
-            attemptLogin('198.51.100.'.($i + 1), $variants[$i % count($variants)])->assertUnauthorized();
+            attemptRateLimitedLogin('198.51.100.'.($i + 1), $variants[$i % count($variants)])->assertUnauthorized();
         }
 
-        attemptLogin('198.51.100.11', 'Admin')
+        attemptRateLimitedLogin('198.51.100.11', 'Admin')
             ->assertTooManyRequests()
             ->assertHeader('Retry-After')
             ->assertJsonPath('success', false)
@@ -149,14 +154,14 @@ describe('Rate Limiting', function () {
 
     it('limits attempts per unknown username across ips', function () {
         for ($i = 0; $i < 10; $i++) {
-            attemptLogin('198.51.100.'.($i + 1), 'ghost')->assertUnauthorized();
+            attemptRateLimitedLogin('198.51.100.'.($i + 1), 'ghost')->assertUnauthorized();
         }
 
-        attemptLogin('198.51.100.11', 'ghost')->assertTooManyRequests();
+        attemptRateLimitedLogin('198.51.100.11', 'ghost')->assertTooManyRequests();
     });
 
     it('rejects a non-string or empty username with 422', function (mixed $username) {
-        attemptLogin('198.51.100.30', $username)->assertUnprocessable();
+        attemptRateLimitedLogin('198.51.100.30', $username)->assertUnprocessable();
     })->with([
         'array' => [['x']],
         'empty string' => [''],
