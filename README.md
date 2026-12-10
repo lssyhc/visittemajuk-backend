@@ -131,7 +131,9 @@ The Docker test command serializes access to the shared `visittemajuk_test` data
 
 `DatabaseSeeder` creates the `admin` account only when it does not exist yet, and never changes the password or role of an existing account. `ADMIN_PASSWORD` must be at least 8 characters. When it is empty, the seeder falls back to `temajuk2024` in the `local` and `testing` environments; in any other environment it stops with an error before writing any data. The seeder reads the value through config, so set it before running `php artisan config:cache`, and remove it from `.env` once the account exists. Installations that still use `temajuk2024` should change the password from the Change Password dialog in the admin panel (`PUT /api/auth/password`).
 
-`SANCTUM_STATEFUL_DOMAINS` and `SANCTUM_TOKEN_EXPIRATION` control SPA and bearer token behaviour. Don't commit real `.env` files, credentials, API keys, prod DB dumps, or any deployment secret.
+The API authenticates with bearer tokens only. Sessions are never stored, so `SESSION_DRIVER` defaults to `array`, and Sanctum's `/sanctum/csrf-cookie` route is not registered. `SANCTUM_STATEFUL_DOMAINS` has no effect for the same reason. `SANCTUM_TOKEN_EXPIRATION` sets how many minutes a token stays valid and takes a positive whole number, such as `60`. Any other value, including an empty one, falls back to `1440` (24 hours).
+
+Don't commit real `.env` files, credentials, API keys, prod DB dumps, or any deployment secret.
 
 `.env.testing` is git-ignored. The committed template is `.env.testing.example`; copy it to `.env.testing` and generate a fresh `APP_KEY` before running tests locally (see step 4 in [Setup](#setup)). The template points at `visittemajuk_test`.
 

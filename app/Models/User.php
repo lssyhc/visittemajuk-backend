@@ -69,6 +69,7 @@ final class User extends Authenticatable
         $existingTokens = $this->tokens()
             ->where('name', self::API_TOKEN_NAME)
             ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
             ->pluck('id');
 
         if ($existingTokens->count() >= $maxTokens) {
