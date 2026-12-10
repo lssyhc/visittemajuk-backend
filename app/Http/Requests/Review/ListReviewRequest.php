@@ -24,9 +24,17 @@ final class ListReviewRequest extends FormRequest
         return [
             'search' => ['nullable', 'string', 'max:255'],
             'destination' => ['nullable', 'string', 'max:255'],
-            'rate' => ['nullable', 'integer'],
+            'rate' => ['nullable', 'integer', 'min:1', 'max:5'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'rate.min' => 'Rating minimal :min.',
+            'rate.max' => 'Rating maksimal :max.',
         ];
     }
 
