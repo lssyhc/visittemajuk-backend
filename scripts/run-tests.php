@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Env;
 
 // Test runner used by `composer test`. Ensures `.env.testing` is in place, then
 // unsets any host-shell env vars that would override the testing configuration
@@ -72,14 +73,22 @@ try {
     $pdo = null;
 } catch (Throwable) {
     fwrite(STDERR, sprintf(
-        '[test] MySQL testing database is unreachable at %s:%d/%s. Start the local MySQL service or run `docker compose up -d db` before retrying.%s',
+        '[test] MySQL testing database is unreachable at %s:%d/%s.%s',
         $host,
         $port,
         $database,
         PHP_EOL,
     ));
+    if (! $inDocker) {
+        fwrite(STDERR, '[test] Native tests use the database settings in phpunit.xml. To use Docker MySQL, run `composer test:docker`.'.PHP_EOL);
+    }
+
     exit(1);
 }
+
+// Let PHPUnit supply these values after the preflight loads .env.testing.
+Env::getRepository()->clear('APP_KEY');
+Env::getRepository()->clear('APP_LOCALE');
 
 $args = array_slice($_SERVER['argv'] ?? [], 1);
 $cmd = escapeshellcmd(PHP_BINARY).' artisan test'.($args === [] ? '' : ' '.implode(' ', array_map('escapeshellarg', $args)));

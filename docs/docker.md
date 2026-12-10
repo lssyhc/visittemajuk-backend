@@ -89,7 +89,7 @@ docker compose exec app bash
 docker compose exec app php artisan migrate
 
 # Run the Docker-local quality gate (includes serialized tests and Prettier)
-composer quality:docker
+composer quality:docker:locked
 ```
 
 The entrypoint (`docker/entrypoint.sh`) takes care of:
@@ -131,7 +131,7 @@ The only difference is the initial project setup. After the stack is running, th
 | ----------------------- | ------------------------------------------------ | --------------------------------------- |
 | Bring up the stack      | `docker compose up -d`                           | Start MySQL and run `composer install`  |
 | Run the app             | `docker compose up -d app` (port 8000)           | `composer dev` (or `php artisan serve`) |
-| Run quality tools       | `composer quality:docker`                        | `composer quality` on the host          |
+| Run quality tools       | `composer quality:docker:locked`                 | `composer quality` on the host          |
 | Format Markdown/JSON/JS | `docker compose exec tools npm run format:check` | `npm run format:check` on the host      |
 | Apply migrations        | `docker compose exec app php artisan migrate`    | `php artisan migrate`                   |
 

@@ -30,7 +30,7 @@ services:
       QUEUE_CONNECTION: database
       SESSION_DRIVER: array
       FILESYSTEM_DISK: public
-      FRONTEND_URLS: http://localhost:5173,http://127.0.0.1:5173
+      FRONTEND_URLS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
     depends_on:
       db:
         condition: service_healthy
@@ -71,7 +71,7 @@ services:
     command: ["php", "artisan", "queue:listen", "--tries=1", "--timeout=0"]
 
   # Ad-hoc runner for PHP quality checks, serialized Pest, and Prettier.
-  # Use: composer quality:docker
+  # From the host: composer quality:docker:locked
   tools:
     image: visittemajuk/app:local
     container_name: visittemajuk-tools

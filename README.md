@@ -64,17 +64,7 @@ php artisan storage:link
 
 ### 4. Bootstrap the testing environment
 
-`.env.testing` is git-ignored because it carries a real `APP_KEY`, and that key differs across developers and CI runs. The committed template is `.env.testing.example`.
-
-`composer test` copies the template into `.env.testing` automatically on first run when running natively on the host (see `scripts/run-tests.php`). Inside Docker, the `tools` container receives its environment from `docker-compose.yml` instead. The manual setup below is only needed if you want to run `php artisan` commands against the testing environment yourself:
-
-```bash
-cp .env.testing.example .env.testing
-KEY="base64:$(openssl rand -base64 32)"
-sed -i "s|^APP_KEY=.*|APP_KEY=${KEY}|" .env.testing
-```
-
-The first command copies the template (placeholder `APP_KEY=`) into your local `.env.testing`. The next two commands write a fresh `APP_KEY` into it via `openssl` + `sed` because `php artisan key:generate --env=testing --force` looks for `.env` (not `.env.testing`) and silently fails when it's missing.
+On the host, `composer test` copies `.env.testing.example` to the git-ignored `.env.testing` on first run. PHPUnit supplies a test-only `APP_KEY` from `phpunit.xml`, so the template leaves it empty. In Docker, run `composer test:docker` to use the `tools` service and its MySQL connection.
 
 `composer test` checks that the `visittemajuk_test` MySQL database is reachable before starting Pest. The Docker toolchain creates it on first run (see `docker/mysql/init/01-test-db.sql`). Outside Docker, create it manually. The test config (`phpunit.xml`) connects as MySQL `root`, so the database just needs to exist with default permissions:
 
@@ -82,7 +72,7 @@ The first command copies the template (placeholder `APP_KEY=`) into your local `
 CREATE DATABASE IF NOT EXISTS visittemajuk_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-If your local MySQL doesn't allow `root` to connect over TCP, override the test DB credentials in a new `.env.testing` block or in `phpunit.xml`.
+If your local MySQL doesn't allow `root` to connect over TCP, change the test DB credentials in `phpunit.xml`. The preflight reads `.env.testing`, so keep its DB settings in sync.
 
 ### 5. Install Node deps (Git hooks and formatters)
 
@@ -116,16 +106,18 @@ The Docker test command serializes access to the shared `visittemajuk_test` data
 
 `.env.example` is the dev template. Worth knowing:
 
-| Variable          | Default                                       | What it does                                                    |
-| ----------------- | --------------------------------------------- | --------------------------------------------------------------- |
-| `APP_NAME`        | `Visit Temajuk`                               | Display name                                                    |
-| `APP_LOCALE`      | `id`                                          | Default locale                                                  |
-| `DB_CONNECTION`   | `mysql`                                       | Database driver                                                 |
-| `DB_DATABASE`     | `visittemajuk`                                | Local DB name                                                   |
-| `FILESYSTEM_DISK` | `public`                                      | Public disk for tourism media                                   |
-| `FRONTEND_URLS`   | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins for CORS                                        |
-| `TRUSTED_PROXIES` | empty                                         | Reverse proxies whose `X-Forwarded-*` headers set the client IP |
-| `ADMIN_PASSWORD`  | empty                                         | Initial password for the `admin` account created by the seeder  |
+| Variable          | Default                                                                                   | What it does                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `APP_NAME`        | `Visit Temajuk`                                                                           | Display name                                                    |
+| `APP_LOCALE`      | `id`                                                                                      | Default locale                                                  |
+| `DB_CONNECTION`   | `mysql`                                                                                   | Database driver                                                 |
+| `DB_DATABASE`     | `visittemajuk`                                                                            | Local DB name                                                   |
+| `FILESYSTEM_DISK` | `public`                                                                                  | Public disk for tourism media                                   |
+| `FRONTEND_URLS`   | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173` | Allowed origins for CORS                                        |
+| `TRUSTED_PROXIES` | empty                                                                                     | Reverse proxies whose `X-Forwarded-*` headers set the client IP |
+| `ADMIN_PASSWORD`  | empty                                                                                     | Initial password for the `admin` account created by the seeder  |
+
+If your existing `.env` sets `FRONTEND_URLS`, add `http://localhost:4173` and `http://127.0.0.1:4173` to allow Vite preview to call an absolute API URL.
 
 `TRUSTED_PROXIES` takes comma-separated IPs or CIDR ranges, such as `10.0.0.5,172.16.0.0/12`. Leave it empty when nothing sits in front of the app; rate limits then use the caller's address. `*` trusts every caller, so anyone who can reach the app port directly can fake their IP through `X-Forwarded-For` and dodge the rate limits. Use `*` only when the port is reachable solely through the proxy.
 
@@ -134,8 +126,6 @@ The Docker test command serializes access to the shared `visittemajuk_test` data
 The API authenticates with bearer tokens only. Sessions are never stored, so `SESSION_DRIVER` defaults to `array`, and Sanctum's `/sanctum/csrf-cookie` route is not registered. `SANCTUM_STATEFUL_DOMAINS` has no effect for the same reason. `SANCTUM_TOKEN_EXPIRATION` sets how many minutes a token stays valid and takes a positive whole number, such as `60`. Any other value, including an empty one, falls back to `1440` (24 hours).
 
 Don't commit real `.env` files, credentials, API keys, prod DB dumps, or any deployment secret.
-
-`.env.testing` is git-ignored. The committed template is `.env.testing.example`; copy it to `.env.testing` and generate a fresh `APP_KEY` before running tests locally (see step 4 in [Setup](#setup)). The template points at `visittemajuk_test`.
 
 ## Development
 
