@@ -144,3 +144,73 @@ describe('PUT /api/admin/footer/socials/{social} order handling', function () {
         expect($this->social->refresh()->order)->toBe(5);
     })->with([-1, 'abc', 1.5]);
 });
+
+describe('FooterSocial url protocol validation', function () {
+    $invalidUrls = [
+        'smb' => 'smb://attacker.example/share',
+        'file' => 'file:///etc/passwd',
+        'ftp' => 'ftp://example.com/a',
+        'javascript' => 'javascript:alert(1)',
+        'data' => 'data:text/html,<h1>x</h1>',
+        'mailto' => 'mailto:test@example.com',
+        'protocol-relative' => '//evil.com',
+        'relative path' => '/destinasi',
+        'missing slashes' => 'http:example.com',
+    ];
+
+    $validUrls = [
+        'http' => 'http://example.com/visittemajuk',
+        'https' => 'https://instagram.com/visittemajuk',
+        'uppercase scheme' => 'HTTPS://instagram.com/visittemajuk',
+    ];
+
+    beforeEach(function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+    });
+
+    it('rejects non-http(s) url on create', function (string $url) {
+        $this->postJson('/api/admin/footer/socials', [
+            'platform' => 'other',
+            'url' => $url,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['url'])
+            ->assertJsonPath('errors.url.0', 'URL harus menggunakan protokol http:// atau https:// yang valid.');
+
+        $this->assertDatabaseCount('footer_socials', 0);
+    })->with($invalidUrls);
+
+    it('rejects non-http(s) url on update', function (string $url) {
+        $social = FooterSocial::query()->create([
+            'platform' => 'instagram', 'url' => 'https://instagram.com/visit', 'order' => 1,
+        ]);
+
+        $this->putJson("/api/admin/footer/socials/{$social->id}", ['url' => $url])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['url'])
+            ->assertJsonPath('errors.url.0', 'URL harus menggunakan protokol http:// atau https:// yang valid.');
+
+        expect($social->refresh()->url)->toBe('https://instagram.com/visit');
+    })->with($invalidUrls);
+
+    it('accepts http(s) url on create', function (string $url) {
+        $this->postJson('/api/admin/footer/socials', [
+            'platform' => 'instagram',
+            'url' => $url,
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.url', $url);
+    })->with($validUrls);
+
+    it('accepts http(s) url on update', function (string $url) {
+        $social = FooterSocial::query()->create([
+            'platform' => 'instagram', 'url' => 'https://instagram.com/visit', 'order' => 1,
+        ]);
+
+        $this->putJson("/api/admin/footer/socials/{$social->id}", ['url' => $url])
+            ->assertOk()
+            ->assertJsonPath('data.url', $url);
+
+        expect($social->refresh()->url)->toBe($url);
+    })->with($validUrls);
+});

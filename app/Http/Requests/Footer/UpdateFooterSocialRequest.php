@@ -18,7 +18,7 @@ final class UpdateFooterSocialRequest extends FormRequest
         return [
             'platform' => ['sometimes', 'required', 'string', 'in:instagram,facebook,twitter,tiktok,youtube,threads,other'],
             'label' => ['sometimes', 'nullable', 'string', 'max:64'],
-            'url' => ['sometimes', 'required', 'url', 'max:2048'],
+            'url' => ['sometimes', 'required', 'url:http,https', 'max:2048'],
             'order' => ['sometimes', 'nullable', 'integer', 'min:0'],
         ];
     }
@@ -27,7 +27,7 @@ final class UpdateFooterSocialRequest extends FormRequest
     {
         return [
             'platform.in' => 'Platform harus salah satu dari: instagram, facebook, twitter, tiktok, youtube, threads, other.',
-            'url.url' => 'URL harus berupa URL yang valid.',
+            'url.url' => 'URL harus menggunakan protokol http:// atau https:// yang valid.',
         ];
     }
 

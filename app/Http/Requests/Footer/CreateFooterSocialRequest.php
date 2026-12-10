@@ -18,7 +18,7 @@ final class CreateFooterSocialRequest extends FormRequest
         return [
             'platform' => ['required', 'string', 'in:instagram,facebook,twitter,tiktok,youtube,threads,other'],
             'label' => ['nullable', 'string', 'max:64'],
-            'url' => ['required', 'url', 'max:2048'],
+            'url' => ['required', 'url:http,https', 'max:2048'],
             'order' => ['nullable', 'integer', 'min:0'],
         ];
     }
@@ -27,7 +27,7 @@ final class CreateFooterSocialRequest extends FormRequest
     {
         return [
             'platform.in' => 'Platform harus salah satu dari: instagram, facebook, twitter, tiktok, youtube, threads, other.',
-            'url.url' => 'URL harus berupa URL yang valid.',
+            'url.url' => 'URL harus menggunakan protokol http:// atau https:// yang valid.',
         ];
     }
 
