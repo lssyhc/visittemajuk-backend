@@ -241,7 +241,7 @@ Authenticated:
 
 Public registration is intentionally not exposed. Admin accounts are provisioned through a controlled operational workflow or an approved admin flow.
 
-Login and refresh issue Sanctum personal access tokens with the `api:access` ability. Endpoints that return or rotate admin data also need that ability on top of `auth:sanctum`. Logout only needs a valid Sanctum token, so a limited token can still revoke itself.
+Login and refresh issue Sanctum personal access tokens with the `api:access` ability. Only accounts whose `role` is `admin` can log in: a correct password on any other account gets a 403 and no token. Endpoints that return or rotate admin data need `auth:sanctum`, the `api:access` ability, and the `access-admin` gate (`can:access-admin`), so a token held by a non-admin account gets a 403 there. Logout only needs a valid Sanctum token, so any token can still revoke itself.
 
 ## API Responses
 

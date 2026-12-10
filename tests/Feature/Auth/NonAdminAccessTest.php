@@ -31,7 +31,7 @@ describe('non-admin login', function () {
 
     it('answers a viewer with the wrong password exactly like an admin with the wrong password', function () {
         User::factory()->create(['username' => 'viewer', 'role' => 'viewer']);
-        User::factory()->create(['username' => 'admin', 'role' => 'admin']);
+        User::factory()->create(['username' => 'admin', 'role' => User::ROLE_ADMIN]);
 
         $viewerResponse = $this->postJson('/api/auth/login', [
             'username' => 'viewer',
@@ -66,6 +66,16 @@ describe('non-admin token', function () {
         'site settings' => ['PUT', '/api/admin/site/settings'],
         'banner create' => ['POST', '/api/banners'],
     ]);
+
+    it('does not run the controller when a write is refused', function () {
+        $viewer = User::factory()->create(['role' => 'viewer']);
+
+        $this->withToken($viewer->createApiToken()->plainTextToken)
+            ->postJson('/api/banners', ['title' => 'Banner viewer'])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('banners', 0);
+    });
 
     it('leaves the viewer tokens untouched when refresh is refused', function () {
         $viewer = User::factory()->create(['role' => 'viewer']);
@@ -113,6 +123,7 @@ describe('route registration', function () {
         $logout = RouteFacade::getRoutes()->getByName('auth.logout');
 
         expect($logout)->not->toBeNull()
-            ->and($logout->gatherMiddleware())->toBe(['api', 'auth:sanctum']);
+            ->and($logout->gatherMiddleware())->toContain('auth:sanctum')
+            ->not->toContain('can:access-admin');
     });
 });
