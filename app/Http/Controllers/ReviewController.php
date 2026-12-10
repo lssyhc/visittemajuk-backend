@@ -33,14 +33,7 @@ final class ReviewController extends Controller
      */
     public function store(SaveReviewRequest $request): JsonResponse
     {
-        $attributes = $request->reviewAttributes();
-
-        $review = Review::query()->create([
-            'destination_id' => $attributes['destination_id'],
-            'name' => $attributes['name'],
-            'text' => $attributes['text'],
-            'rating' => $attributes['rating'],
-        ]);
+        $review = Review::query()->create($request->reviewAttributes());
 
         $review->load('destination:id,slug,title');
 
