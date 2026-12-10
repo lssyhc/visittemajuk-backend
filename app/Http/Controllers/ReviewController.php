@@ -31,14 +31,18 @@ final class ReviewController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(SaveReviewRequest $request)
+    public function store(SaveReviewRequest $request): JsonResponse
     {
         $attributes = $request->reviewAttributes();
 
-        $review = Review::query()->updateOrCreate(
-            ['destination_id' => $attributes['destination_id'], 'name' => $attributes['name']],
-            ['text' => $attributes['text'], 'rating' => $attributes['rating']],
-        );
+        $review = Review::query()->create([
+            'destination_id' => $attributes['destination_id'],
+            'name' => $attributes['name'],
+            'text' => $attributes['text'],
+            'rating' => $attributes['rating'],
+        ]);
+
+        $review->load('destination:id,slug,title');
 
         return $this->successResponse(
             data: new ReviewResource($review),
