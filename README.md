@@ -116,14 +116,15 @@ The Docker test command serializes access to the shared `visittemajuk_test` data
 
 `.env.example` is the dev template. Worth knowing:
 
-| Variable          | Default                                       | What it does                  |
-| ----------------- | --------------------------------------------- | ----------------------------- |
-| `APP_NAME`        | `Visit Temajuk`                               | Display name                  |
-| `APP_LOCALE`      | `id`                                          | Default locale                |
-| `DB_CONNECTION`   | `mysql`                                       | Database driver               |
-| `DB_DATABASE`     | `visittemajuk`                                | Local DB name                 |
-| `FILESYSTEM_DISK` | `public`                                      | Public disk for tourism media |
-| `FRONTEND_URLS`   | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins for CORS      |
+| Variable          | Default                                       | What it does                                                                                                                                                                                                                                                                     |
+| ----------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_NAME`        | `Visit Temajuk`                               | Display name                                                                                                                                                                                                                                                                     |
+| `APP_LOCALE`      | `id`                                          | Default locale                                                                                                                                                                                                                                                                   |
+| `DB_CONNECTION`   | `mysql`                                       | Database driver                                                                                                                                                                                                                                                                  |
+| `DB_DATABASE`     | `visittemajuk`                                | Local DB name                                                                                                                                                                                                                                                                    |
+| `FILESYSTEM_DISK` | `public`                                      | Public disk for tourism media                                                                                                                                                                                                                                                    |
+| `FRONTEND_URLS`   | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins for CORS                                                                                                                                                                                                                                                         |
+| `TRUSTED_PROXIES` | empty                                         | Comma-separated proxy IPs or CIDR ranges (e.g. `10.0.0.5,172.16.0.0/12`) whose `X-Forwarded-*` headers set the client IP for rate limits. Empty trusts no proxy. `*` lets any direct caller spoof its IP, so use it only when the app port is reachable solely through the proxy |
 
 `SANCTUM_STATEFUL_DOMAINS` and `SANCTUM_TOKEN_EXPIRATION` control SPA and bearer token behaviour. Don't commit real `.env` files, credentials, API keys, prod DB dumps, or any deployment secret.
 

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -59,8 +60,24 @@ final class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 
-        RateLimiter::for('login', function (Request $request): Limit {
-            return Limit::perMinute(5)->by($request->ip());
+        RateLimiter::for('login', function (Request $request): array {
+            $ip = (string) $request->ip();
+            $username = $request->input('username');
+
+            if (! is_string($username) || $username === '') {
+                return [Limit::perMinute(5)->by('ip:'.$ip)];
+            }
+
+            // Same lookup as LoginController, so every variant the column collation matches shares one bucket.
+            $userId = User::query()->where('username', $username)->value('id');
+            $identity = $userId !== null
+                ? 'user:'.$userId
+                : 'name:'.Str::transliterate(Str::lower($username));
+
+            return [
+                Limit::perMinute(5)->by('identity-ip:'.$identity.'|'.$ip),
+                Limit::perMinute(10)->by('identity:'.$identity),
+            ];
         });
 
         RateLimiter::for('reviews', function (Request $request): Limit {
