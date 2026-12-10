@@ -44,7 +44,7 @@ final class AdditionalCulinarySeeder extends Seeder
             [
                 'title' => 'Minuman Segar Kelapa Muda Temajuk',
                 'description' => 'Kelapa muda segar langsung dipetik dari pohon di sekitar pantai Temajuk. Tersedia di hampir setiap warung tepi pantai, nikmati air kelapa muda yang manis dan menyegarkan di bawah terik matahari.',
-                'image' => 'https://images.pexels.com/photos/1470510/pexels-photo-1470510.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+                'image' => 'https://images.pexels.com/photos/12548555/pexels-photo-12548555.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
             ],
         ];
     }

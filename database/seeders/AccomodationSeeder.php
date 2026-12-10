@@ -69,7 +69,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 1800000,
                 'location' => 'Jl. Pantai Temajuk No. 1, Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 812-3456-7890',
-                'site_url' => 'https://temajukparadiseresort.com',
+                'site_url' => null,
                 'facilities' => [
                     'Kolam Renang Infinity',
                     'Restoran Seafood',
@@ -157,7 +157,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 700000,
                 'location' => 'Kawasan Mangrove Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 821-5678-9012',
-                'site_url' => 'https://bungalowmangrovetemajuk.com',
+                'site_url' => null,
                 'facilities' => [
                     'Teras Tepi Sungai',
                     'Kayak & Perahu Gratis',
@@ -244,7 +244,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 3500000,
                 'location' => 'Bukit Cakrawala, Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 878-9012-3456',
-                'site_url' => 'https://villacakrawala.com',
+                'site_url' => null,
                 'facilities' => [
                     'Private Pool',
                     'Dapur Lengkap',
@@ -333,7 +333,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 550000,
                 'location' => 'Pantai Timur Temajuk, Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 822-3456-7890',
-                'site_url' => 'https://bungalowsunrisepaloh.com',
+                'site_url' => null,
                 'facilities' => [
                     'Akses Langsung ke Pantai',
                     'Teras Tepi Pantai',

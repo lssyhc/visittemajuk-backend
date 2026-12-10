@@ -89,7 +89,7 @@ final class DestinationSeeder extends Seeder
                 ],
                 'galleries' => [
                     'https://images.pexels.com/photos/2559941/pexels-photo-2559941.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
-                    'https://images.pexels.com/photos/2471970/pexels-photo-2471970.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+                    'https://images.pexels.com/photos/18525510/pexels-photo-18525510.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
                     'https://images.pexels.com/photos/1576937/pexels-photo-1576937.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
                 ],
             ],
