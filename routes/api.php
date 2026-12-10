@@ -31,14 +31,14 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('auth')->as('auth.')->group(function () {
     Route::post('/login', LoginController::class)->middleware('throttle:login')->name('login');
     Route::post('/logout', LogoutController::class)->middleware('auth:sanctum')->name('logout');
-    Route::post('/refresh', RefreshTokenController::class)->middleware(['auth:sanctum', 'ability:api:access'])->name('refresh');
+    Route::post('/refresh', RefreshTokenController::class)->middleware(['auth:sanctum', 'ability:api:access', 'can:access-admin'])->name('refresh');
     Route::put('/password', ChangePasswordController::class)
-        ->middleware(['auth:sanctum', 'ability:api:access', 'throttle:10,1'])
+        ->middleware(['auth:sanctum', 'ability:api:access', 'can:access-admin', 'throttle:10,1'])
         ->name('password.update');
 });
 
 Route::prefix('admin')->as('admin.')
-    ->middleware(['auth:sanctum', 'ability:api:access'])
+    ->middleware(['auth:sanctum', 'ability:api:access', 'can:access-admin'])
     ->group(function () {
         Route::get('/destinations', [DestinationController::class, 'adminIndex'])->name('destinations.index');
         Route::get('/destinations/{destination:slug}', [DestinationController::class, 'adminShow'])->name('destinations.show');
@@ -77,7 +77,7 @@ Route::prefix('admin')->as('admin.')
         Route::delete('/photography-tips/{tip}', [PhotographyTipController::class, 'destroy'])->name('photography-tips.destroy');
     });
 
-Route::middleware(['auth:sanctum', 'ability:api:access'])->group(function () {
+Route::middleware(['auth:sanctum', 'ability:api:access', 'can:access-admin'])->group(function () {
     Route::get('/user', [UserController::class, 'show'])->name('user.show');
 
     Route::post('/culinaries', [CulinaryController::class, 'store']);

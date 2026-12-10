@@ -13,6 +13,8 @@ use Laravel\Sanctum\NewAccessToken;
 
 final class User extends Authenticatable
 {
+    public const string ROLE_ADMIN = 'admin';
+
     public const string API_TOKEN_NAME = 'api-token';
 
     public const array API_TOKEN_ABILITIES = [
@@ -53,6 +55,11 @@ final class User extends Authenticatable
         return [
             'password' => 'hashed',
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
     }
 
     public function createApiToken(): NewAccessToken

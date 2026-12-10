@@ -41,7 +41,7 @@ final class AppServiceProvider extends ServiceProvider
 
     private function configureGates(): void
     {
-        Gate::define('view', static fn (?User $authenticated, User $user): bool => $authenticated?->id === $user->id);
+        Gate::define('access-admin', static fn (User $user): bool => $user->isAdmin());
     }
 
     private function configureModels(): void
