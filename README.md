@@ -262,7 +262,7 @@ Error:
 }
 ```
 
-`errors` is `null` when there's no field or detail payload. `meta` is optional (for pagination, etc.). All external API `message` values stay in Indonesian. Validation errors keep Laravel's field-keyed bag inside `errors`, so frontend forms can bind messages to fields while every endpoint still shares the same top-level shape.
+`errors` is `null` when there's no field or detail payload. `meta` is optional (for pagination, etc.). All external API `message` values stay in Indonesian. Validation errors keep Laravel's field-keyed bag inside `errors`, so frontend forms can bind messages to fields while every endpoint still shares the same top-level shape. Unexpected errors return HTTP 500 with the same envelope, and `meta.debug` (exception class, message, file, and line) appears only when `APP_DEBUG=true`.
 
 ## Content Development
 

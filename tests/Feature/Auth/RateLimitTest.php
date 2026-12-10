@@ -124,6 +124,23 @@ describe('Rate Limiting', function () {
             ->assertJsonPath('message', 'Terlalu banyak percobaan. Silakan coba lagi nanti.');
     });
 
+    it('reports the login limiter in the 429 rate limit headers', function () {
+        User::factory()->create(['username' => 'admin']);
+
+        for ($i = 0; $i < 5; $i++) {
+            attemptRateLimitedLogin('198.51.100.40', 'admin')->assertUnauthorized();
+        }
+
+        attemptRateLimitedLogin('198.51.100.40', 'admin')
+            ->assertTooManyRequests()
+            ->assertHeader('Retry-After')
+            ->assertHeader('X-RateLimit-Limit', '5')
+            ->assertHeader('X-RateLimit-Remaining', '0')
+            ->assertHeader('X-RateLimit-Reset')
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Terlalu banyak percobaan. Silakan coba lagi nanti.');
+    });
+
     it('keeps other usernames from the same ip usable after one is throttled', function () {
         User::factory()->create(['username' => 'admin']);
         User::factory()->create(['username' => 'editor']);
