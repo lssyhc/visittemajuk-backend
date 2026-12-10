@@ -125,8 +125,11 @@ The Docker test command serializes access to the shared `visittemajuk_test` data
 | `FILESYSTEM_DISK` | `public`                                      | Public disk for tourism media                                   |
 | `FRONTEND_URLS`   | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins for CORS                                        |
 | `TRUSTED_PROXIES` | empty                                         | Reverse proxies whose `X-Forwarded-*` headers set the client IP |
+| `ADMIN_PASSWORD`  | empty                                         | Initial password for the `admin` account created by the seeder  |
 
 `TRUSTED_PROXIES` takes comma-separated IPs or CIDR ranges, such as `10.0.0.5,172.16.0.0/12`. Leave it empty when nothing sits in front of the app; rate limits then use the caller's address. `*` trusts every caller, so anyone who can reach the app port directly can fake their IP through `X-Forwarded-For` and dodge the rate limits. Use `*` only when the port is reachable solely through the proxy.
+
+`DatabaseSeeder` creates the `admin` account only when it does not exist yet, and never changes the password or role of an existing account. `ADMIN_PASSWORD` must be at least 8 characters. When it is empty, the seeder falls back to `temajuk2024` in the `local` and `testing` environments; in any other environment it stops with an error before writing any data. The seeder reads the value through config, so set it before running `php artisan config:cache`, and remove it from `.env` once the account exists. Installations that still use `temajuk2024` should change the password from the Change Password dialog in the admin panel (`PUT /api/auth/password`).
 
 `SANCTUM_STATEFUL_DOMAINS` and `SANCTUM_TOKEN_EXPIRATION` control SPA and bearer token behaviour. Don't commit real `.env` files, credentials, API keys, prod DB dumps, or any deployment secret.
 
