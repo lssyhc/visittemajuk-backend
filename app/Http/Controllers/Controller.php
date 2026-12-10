@@ -54,4 +54,12 @@ abstract class Controller
 
         PersonalAccessToken::findToken($plainTextToken)?->delete();
     }
+
+    /**
+     * Build a "contains" LIKE pattern that matches the search term literally.
+     */
+    protected function likeContainsPattern(string $search): string
+    {
+        return '%'.addcslashes($search, '\\%_').'%';
+    }
 }

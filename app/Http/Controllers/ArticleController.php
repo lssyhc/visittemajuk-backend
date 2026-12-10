@@ -137,7 +137,7 @@ final class ArticleController extends Controller
 
         if ($search !== null) {
             $query->where(function (Builder $query) use ($search): void {
-                $query->where('title', 'like', '%'.$search.'%');
+                $query->where('title', 'like', $this->likeContainsPattern($search));
             });
         }
 

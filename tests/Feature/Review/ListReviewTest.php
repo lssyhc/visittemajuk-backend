@@ -62,3 +62,36 @@ describe('GET /api/reviews', function () {
             ->assertJsonValidationErrors(['rate' => 'Rating maksimal 5.']);
     })->with([6, 99]);
 });
+
+describe('GET /api/reviews?search=', function () {
+    beforeEach(function () {
+        $destination = createReviewListDestination();
+
+        foreach (['Diskon 50%', 'kata_kunci', 'C:\\temp', 'a\\%b', 'a\\_b', 'Biasa saja'] as $name) {
+            Review::query()->create([
+                'destination_id' => $destination->id,
+                'name' => $name,
+                'text' => 'Ulasan tanpa simbol',
+                'rating' => 5,
+            ]);
+        }
+    });
+
+    it('treats LIKE special characters in the search as literal text', function (string $search, array $expected) {
+        $names = $this->getJson('/api/reviews?search='.rawurlencode($search))
+            ->assertOk()
+            ->json('data.*.name');
+
+        sort($names);
+        sort($expected);
+
+        expect($names)->toBe($expected);
+    })->with([
+        'percent' => ['%', ['Diskon 50%', 'a\\%b']],
+        'underscore' => ['_', ['kata_kunci', 'a\\_b']],
+        'backslash' => ['\\', ['C:\\temp', 'a\\%b', 'a\\_b']],
+        'backslash percent' => ['\\%', ['a\\%b']],
+        'backslash underscore' => ['\\_', ['a\\_b']],
+        'plain text' => ['Biasa', ['Biasa saja']],
+    ]);
+});

@@ -52,12 +52,12 @@ final class ReviewController extends Controller
         $rate = (int) $request->rate();
 
         if ($search !== null) {
-            $escaped = addcslashes($search, '%_');
-            $query->where(function (Builder $query) use ($escaped, $searchText): void {
-                $query->where('name', 'like', '%'.$escaped.'%');
+            $pattern = $this->likeContainsPattern($search);
+            $query->where(function (Builder $query) use ($pattern, $searchText): void {
+                $query->where('name', 'like', $pattern);
 
                 if ($searchText) {
-                    $query->orWhere('text', 'like', '%'.$escaped.'%');
+                    $query->orWhere('text', 'like', $pattern);
                 }
             });
         }

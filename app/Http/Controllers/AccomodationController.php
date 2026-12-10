@@ -116,10 +116,10 @@ final class AccomodationController extends Controller
 
         if ($search !== null) {
             $query->where(function (Builder $query) use ($search, $searchDescription): void {
-                $query->where('title', 'like', '%'.$search.'%');
+                $query->where('title', 'like', $this->likeContainsPattern($search));
 
                 if ($searchDescription) {
-                    $query->orWhere('description', 'like', '%'.$search.'%');
+                    $query->orWhere('description', 'like', $this->likeContainsPattern($search));
                 }
             });
         }
