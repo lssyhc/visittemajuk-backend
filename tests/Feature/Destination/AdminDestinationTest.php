@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 function adminDestinationRow(
     int $id,
@@ -663,5 +664,110 @@ describe('DELETE /api/admin/destinations/galleries/{gallery} (removeGalleryImage
     it('rejects unauthenticated request', function () {
         $this->deleteJson('/api/admin/destinations/galleries/1')
             ->assertUnauthorized();
+    });
+});
+
+describe('POST /api/admin/destinations/{slug} (removed_gallery_ids)', function () {
+    $foreignGalleryMessage = 'Gambar galeri yang dipilih tidak ditemukan pada destinasi ini.';
+
+    $createDestinationWithGallery = function (string $slug, string $galleryFile): array {
+        Storage::disk('public')->put('destinations/galleries/'.$galleryFile, 'content');
+
+        $destination = Destination::query()->create([
+            'slug' => $slug,
+            'title' => Str::headline($slug),
+            'description' => 'desc',
+            'full_description' => 'full',
+            'image' => 'destinations/'.$slug.'.jpg',
+            'category' => 'Pantai',
+            'price' => 'Rp 10.000',
+            'location' => 'Desa Temajuk',
+            'open_hours' => '24 jam',
+            'facilities' => [],
+            'activities' => [],
+            'tips' => [],
+        ]);
+
+        $gallery = DestinationGallery::query()->create([
+            'destination_id' => $destination->id,
+            'image' => 'destinations/galleries/'.$galleryFile,
+            'sort_order' => 1,
+        ]);
+
+        return [$destination, $gallery];
+    };
+
+    $updatePayload = fn (array $removedGalleryIds): array => [
+        'title' => 'Judul Baru',
+        'description' => 'desc baru',
+        'fullDescription' => 'full baru',
+        'category' => 'Pantai',
+        'price' => 'Rp 10.000',
+        'location' => 'Desa Temajuk',
+        'openHours' => '24 jam',
+        'removed_gallery_ids' => $removedGalleryIds,
+    ];
+
+    beforeEach(function () {
+        Storage::fake('public');
+    });
+
+    it('rejects a gallery id owned by another destination without changing anything', function () use ($createDestinationWithGallery, $updatePayload, $foreignGalleryMessage) {
+        [$destinationA, $galleryA] = $createDestinationWithGallery('pantai-a', 'a.jpg');
+        [, $galleryB] = $createDestinationWithGallery('pantai-b', 'b.jpg');
+
+        $this->withHeader('Authorization', 'Bearer '.adminDestinationToken())
+            ->postJson('/api/admin/destinations/pantai-a', $updatePayload([$galleryB->id]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['removed_gallery_ids.0' => $foreignGalleryMessage]);
+
+        $this->assertDatabaseHas('destination_galleries', ['id' => $galleryB->id]);
+        $this->assertDatabaseHas('destination_galleries', ['id' => $galleryA->id]);
+        Storage::disk('public')->assertExists('destinations/galleries/b.jpg');
+        Storage::disk('public')->assertExists('destinations/galleries/a.jpg');
+        expect($destinationA->fresh()->title)->toBe('Pantai A');
+    });
+
+    it('rejects a mix of own and foreign gallery ids without removing any gallery', function () use ($createDestinationWithGallery, $updatePayload, $foreignGalleryMessage) {
+        [, $galleryA] = $createDestinationWithGallery('pantai-a', 'a.jpg');
+        [, $galleryB] = $createDestinationWithGallery('pantai-b', 'b.jpg');
+
+        $this->withHeader('Authorization', 'Bearer '.adminDestinationToken())
+            ->postJson('/api/admin/destinations/pantai-a', $updatePayload([$galleryA->id, $galleryB->id]))
+            ->assertUnprocessable()
+            ->assertJsonMissingValidationErrors(['removed_gallery_ids.0'])
+            ->assertJsonValidationErrors(['removed_gallery_ids.1' => $foreignGalleryMessage]);
+
+        $this->assertDatabaseHas('destination_galleries', ['id' => $galleryA->id]);
+        $this->assertDatabaseHas('destination_galleries', ['id' => $galleryB->id]);
+        Storage::disk('public')->assertExists('destinations/galleries/a.jpg');
+        Storage::disk('public')->assertExists('destinations/galleries/b.jpg');
+    });
+
+    it('removes own gallery rows and files while leaving other destinations untouched', function () use ($createDestinationWithGallery, $updatePayload) {
+        [, $galleryA] = $createDestinationWithGallery('pantai-a', 'a.jpg');
+        [, $galleryB] = $createDestinationWithGallery('pantai-b', 'b.jpg');
+
+        $this->withHeader('Authorization', 'Bearer '.adminDestinationToken())
+            ->postJson('/api/admin/destinations/pantai-a', $updatePayload([$galleryA->id, $galleryA->id]))
+            ->assertOk()
+            ->assertJsonCount(0, 'data.galleries');
+
+        $this->assertDatabaseMissing('destination_galleries', ['id' => $galleryA->id]);
+        Storage::disk('public')->assertMissing('destinations/galleries/a.jpg');
+        $this->assertDatabaseHas('destination_galleries', ['id' => $galleryB->id]);
+        Storage::disk('public')->assertExists('destinations/galleries/b.jpg');
+    });
+
+    it('rejects a gallery id that does not exist with the same message', function () use ($createDestinationWithGallery, $updatePayload, $foreignGalleryMessage) {
+        [, $galleryA] = $createDestinationWithGallery('pantai-a', 'a.jpg');
+
+        $this->withHeader('Authorization', 'Bearer '.adminDestinationToken())
+            ->postJson('/api/admin/destinations/pantai-a', $updatePayload([999999]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['removed_gallery_ids.0' => $foreignGalleryMessage]);
+
+        $this->assertDatabaseHas('destination_galleries', ['id' => $galleryA->id]);
+        Storage::disk('public')->assertExists('destinations/galleries/a.jpg');
     });
 });

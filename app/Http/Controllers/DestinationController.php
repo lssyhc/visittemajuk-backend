@@ -100,7 +100,7 @@ final class DestinationController extends Controller
         $destination->update($attributes);
 
         // Remove gallery images that were marked for deletion
-        $this->removeGalleryImages($request->removedGalleryIds());
+        $this->removeGalleryImages($destination, $request->removedGalleryIds());
 
         // Handle new gallery files
         $this->storeGalleryFiles($destination, $request->galleryFiles());
@@ -193,17 +193,18 @@ final class DestinationController extends Controller
     }
 
     /**
-     * Remove gallery images by their IDs.
+     * Remove the destination's gallery images by their IDs.
      *
      * @param  list<int>  $galleryIds
      */
-    private function removeGalleryImages(array $galleryIds): void
+    private function removeGalleryImages(Destination $destination, array $galleryIds): void
     {
         if (empty($galleryIds)) {
             return;
         }
 
         $galleries = DestinationGallery::query()
+            ->where('destination_id', $destination->id)
             ->whereIn('id', $galleryIds)
             ->get();
 

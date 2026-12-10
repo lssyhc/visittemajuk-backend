@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Destination;
 
+use App\Models\Destination;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
+use LogicException;
 
 final class UpdateDestinationRequest extends FormRequest
 {
@@ -35,7 +38,18 @@ final class UpdateDestinationRequest extends FormRequest
             'gallery' => ['sometimes', 'array'],
             'gallery.*' => ['image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'removed_gallery_ids' => ['sometimes', 'array'],
-            'removed_gallery_ids.*' => ['integer', 'exists:destination_galleries,id'],
+            'removed_gallery_ids.*' => [
+                'integer',
+                Rule::exists('destination_galleries', 'id')
+                    ->where('destination_id', $this->routeDestination()->id),
+            ],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'removed_gallery_ids.*.exists' => 'Gambar galeri yang dipilih tidak ditemukan pada destinasi ini.',
         ];
     }
 
@@ -87,5 +101,16 @@ final class UpdateDestinationRequest extends FormRequest
     public function removedGalleryIds(): array
     {
         return array_map('intval', $this->validated('removed_gallery_ids') ?? []);
+    }
+
+    private function routeDestination(): Destination
+    {
+        $destination = $this->route('destination');
+
+        if (! $destination instanceof Destination) {
+            throw new LogicException('Destinasi pada rute tidak valid.');
+        }
+
+        return $destination;
     }
 }
