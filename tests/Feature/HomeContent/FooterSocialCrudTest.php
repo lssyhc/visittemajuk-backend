@@ -73,3 +73,67 @@ describe('FooterSocial admin CRUD', function () {
             ->assertJsonValidationErrors(['platform']);
     });
 });
+
+describe('PUT /api/admin/footer/socials/{social} order handling', function () {
+    beforeEach(function () {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+        $this->social = FooterSocial::query()->create([
+            'platform' => 'instagram',
+            'label' => 'Instagram',
+            'url' => 'https://instagram.com/visit',
+            'order' => 5,
+        ]);
+    });
+
+    it('normalizes json order null to zero', function () {
+        $this->putJson("/api/admin/footer/socials/{$this->social->id}", ['order' => null])
+            ->assertOk()
+            ->assertJsonPath('data.order', 0);
+
+        expect($this->social->refresh()->order)->toBe(0);
+    });
+
+    it('normalizes multipart order empty string to zero', function () {
+        $this->post("/api/admin/footer/socials/{$this->social->id}", [
+            '_method' => 'PUT',
+            'order' => '',
+        ])->assertOk();
+
+        expect($this->social->refresh()->order)->toBe(0);
+    });
+
+    it('casts multipart numeric order string to int', function () {
+        $this->post("/api/admin/footer/socials/{$this->social->id}", [
+            '_method' => 'PUT',
+            'order' => '3',
+        ])->assertOk();
+
+        expect($this->social->refresh()->order)->toBe(3);
+    });
+
+    it('keeps existing order when order key is omitted', function () {
+        $this->putJson("/api/admin/footer/socials/{$this->social->id}", ['platform' => 'tiktok'])
+            ->assertOk();
+
+        $social = $this->social->refresh();
+        expect($social->order)->toBe(5)
+            ->and($social->platform)->toBe('tiktok');
+    });
+
+    it('clears label when label null is sent', function () {
+        $this->putJson("/api/admin/footer/socials/{$this->social->id}", ['label' => null])
+            ->assertOk();
+
+        $social = $this->social->refresh();
+        expect($social->label)->toBeNull()
+            ->and($social->order)->toBe(5);
+    });
+
+    it('rejects invalid order values', function (mixed $order) {
+        $this->putJson("/api/admin/footer/socials/{$this->social->id}", ['order' => $order])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['order']);
+
+        expect($this->social->refresh()->order)->toBe(5);
+    })->with([-1, 'abc', 1.5]);
+});

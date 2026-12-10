@@ -58,13 +58,18 @@ final class PhotographyTipController extends Controller
     public function update(UpdatePhotographyTipRequest $request, PhotographyTip $tip): JsonResponse
     {
         $attributes = $request->tipAttributes();
+        $oldImage = $tip->image;
+        $replacesImage = array_key_exists('image', $attributes);
 
         if ($request->hasFile('image')) {
-            $this->deleteStoredImage($tip->image);
             $attributes['image'] = $request->file('image')->store('photography-tips', 'public');
         }
 
         $tip->update($attributes);
+
+        if ($replacesImage && $oldImage !== $tip->image) {
+            $this->deleteStoredImage($oldImage);
+        }
 
         return $this->successResponse(
             data: new PhotographyTipResource($tip->refresh()),

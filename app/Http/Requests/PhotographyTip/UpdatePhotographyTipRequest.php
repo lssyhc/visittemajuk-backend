@@ -28,6 +28,12 @@ final class UpdatePhotographyTipRequest extends FormRequest
      */
     public function tipAttributes(): array
     {
-        return $this->validated();
+        $validated = $this->validated();
+
+        if (array_key_exists('order', $validated)) {
+            $validated['order'] = $validated['order'] === null ? 0 : (int) $validated['order'];
+        }
+
+        return $validated;
     }
 }
