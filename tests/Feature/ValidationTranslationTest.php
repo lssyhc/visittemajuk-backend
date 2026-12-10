@@ -85,7 +85,7 @@ function validationTranslationHasLabel(string $attribute, array $labels): bool
         return true;
     }
 
-    $concrete = str_replace('*', '0', $attribute);
+    $sampleAttributePath = str_replace('*', '0', $attribute);
 
     foreach (array_keys($labels) as $labelKey) {
         if (! str_contains($labelKey, '*')) {
@@ -94,7 +94,7 @@ function validationTranslationHasLabel(string $attribute, array $labels): bool
 
         $pattern = '/^'.str_replace('\*', '[^.]*', preg_quote($labelKey, '/')).'$/';
 
-        if (preg_match($pattern, $concrete) === 1) {
+        if (preg_match($pattern, $sampleAttributePath) === 1) {
             return true;
         }
     }
@@ -189,7 +189,7 @@ describe('lang/id/validation.php attributes', function () {
         $capitalized = array_keys(array_filter(
             $labels,
             static function (string $label): bool {
-                $withoutAbbreviations = str_replace('URL', '', $label);
+                $withoutAbbreviations = (string) preg_replace('/\b[A-Z]{2,}\b/', '', $label);
 
                 return $withoutAbbreviations !== mb_strtolower($withoutAbbreviations);
             },
