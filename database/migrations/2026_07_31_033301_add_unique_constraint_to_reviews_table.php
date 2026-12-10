@@ -31,7 +31,15 @@ return new class extends Migration
             return;
         }
 
-        Schema::table('reviews', function (Blueprint $table) {
+        $needsForeignKeyIndex = ! Schema::hasIndex('reviews', ['destination_id']);
+
+        Schema::table('reviews', function (Blueprint $table) use ($needsForeignKeyIndex) {
+            // MySQL refuses to drop the unique index while the destination_id
+            // foreign key relies on it, so restore the foreign key index first.
+            if ($needsForeignKeyIndex) {
+                $table->index('destination_id', 'reviews_destination_id_foreign');
+            }
+
             $table->dropUnique(['destination_id', 'name']);
         });
     }

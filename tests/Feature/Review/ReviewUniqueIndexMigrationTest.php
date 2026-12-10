@@ -54,10 +54,25 @@ function dropReviewUniqueMigration(): Migration
     return reviewMigration('2026_12_10_000000_drop_unique_constraint_from_reviews_table');
 }
 
+/**
+ * @return list<array<string, mixed>>
+ */
+function reviewRows(): array
+{
+    return Review::query()
+        ->orderBy('id')
+        ->get(['id', 'destination_id', 'name', 'text', 'rating'])
+        ->toArray();
+}
+
 function hasReviewNameUniqueIndex(): bool
 {
     return Schema::hasIndex('reviews', ['destination_id', 'name'], 'unique');
 }
+
+// Schema changes commit the RefreshDatabase transaction on MySQL. Laravel then
+// marks the database as dirty and runs migrate:fresh before the next test, so
+// the tests below that alter the schema do not leak into other tests.
 
 describe('reviews table after a fresh migration', function () {
     it('has no unique index on destination and name but keeps the destination foreign key', function () {
@@ -99,6 +114,14 @@ describe('database that already ran the old unique index migration', function ()
         expect(Review::query()->count())->toBe(3);
     });
 
+    it('rolls back the old migration while keeping an index for the destination foreign key', function () {
+        addReviewUniqueMigration()->down();
+
+        expect(hasReviewNameUniqueIndex())->toBeFalse()
+            ->and(Schema::hasIndex('reviews', ['destination_id']))->toBeTrue()
+            ->and(Schema::hasForeignKey('reviews', ['destination_id']))->toBeTrue();
+    });
+
     it('still rejects reviews for a missing destination', function () {
         dropReviewUniqueMigration()->up();
 
@@ -114,14 +137,13 @@ describe('database that already ran the old unique index migration', function ()
 describe('database with duplicate reviews that has not run the old unique index migration', function () {
     it('runs both migrations without error and keeps every review', function () {
         createDuplicateReviews(createReviewMigrationDestination());
-        $before = Review::query()->orderBy('id')->get(['id', 'destination_id', 'name', 'text', 'rating'])->toArray();
+        $before = reviewRows();
 
         addReviewUniqueMigration()->up();
         dropReviewUniqueMigration()->up();
 
         expect(hasReviewNameUniqueIndex())->toBeFalse()
-            ->and(Review::query()->orderBy('id')->get(['id', 'destination_id', 'name', 'text', 'rating'])->toArray())
-            ->toBe($before);
+            ->and(reviewRows())->toBe($before);
     });
 });
 
