@@ -59,7 +59,7 @@ final class PhotographyTipController extends Controller
     {
         $attributes = $request->tipAttributes();
         $oldImage = $tip->image;
-        $replacesImage = array_key_exists('image', $attributes);
+        $imageKeySent = array_key_exists('image', $attributes);
 
         if ($request->hasFile('image')) {
             $attributes['image'] = $request->file('image')->store('photography-tips', 'public');
@@ -67,7 +67,7 @@ final class PhotographyTipController extends Controller
 
         $tip->update($attributes);
 
-        if ($replacesImage && $oldImage !== $tip->image) {
+        if ($imageKeySent && $oldImage !== $tip->image) {
             $this->deleteStoredImage($oldImage);
         }
 

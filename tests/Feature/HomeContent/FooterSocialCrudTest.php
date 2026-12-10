@@ -102,6 +102,13 @@ describe('PUT /api/admin/footer/socials/{social} order handling', function () {
         expect($this->social->refresh()->order)->toBe(0);
     });
 
+    it('normalizes whitespace-only order to zero', function () {
+        $this->putJson("/api/admin/footer/socials/{$this->social->id}", ['order' => '   '])
+            ->assertOk();
+
+        expect($this->social->refresh()->order)->toBe(0);
+    });
+
     it('casts multipart numeric order string to int', function () {
         $this->post("/api/admin/footer/socials/{$this->social->id}", [
             '_method' => 'PUT',

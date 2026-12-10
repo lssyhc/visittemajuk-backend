@@ -171,6 +171,13 @@ describe('PUT /api/admin/photography-tips/{tip} order and image handling', funct
         expect($this->tip->refresh()->order)->toBe(0);
     });
 
+    it('normalizes whitespace-only order to zero', function () {
+        $this->putJson("/api/admin/photography-tips/{$this->tip->id}", ['order' => '   '])
+            ->assertOk();
+
+        expect($this->tip->refresh()->order)->toBe(0);
+    });
+
     it('keeps existing order and image when keys are omitted', function () {
         $this->post("/api/admin/photography-tips/{$this->tip->id}", [
             '_method' => 'PUT',
@@ -234,7 +241,7 @@ describe('PUT /api/admin/photography-tips/{tip} order and image handling', funct
             ->assertJsonValidationErrors(['order']);
 
         expect($this->tip->refresh()->order)->toBe(4);
-    })->with([-1, 'abc']);
+    })->with([-1, 'abc', 1.5]);
 
     it('rejects invalid image values and keeps old file', function (mixed $image) {
         $this->post("/api/admin/photography-tips/{$this->tip->id}", [
