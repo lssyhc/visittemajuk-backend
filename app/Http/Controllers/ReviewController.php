@@ -48,7 +48,7 @@ final class ReviewController extends Controller
     {
         $query = Review::query();
         $search = $request->search();
-        $destination = (int) $request->destination();
+        $destination = $request->destination();
         $rate = (int) $request->rate();
 
         if ($search !== null) {
@@ -62,7 +62,7 @@ final class ReviewController extends Controller
             });
         }
 
-        if ($destination !== 0) {
+        if ($destination !== null) {
             $query->where('destination_id', $destination);
         }
 

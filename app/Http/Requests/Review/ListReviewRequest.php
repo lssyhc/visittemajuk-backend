@@ -6,13 +6,15 @@ namespace App\Http\Requests\Review;
 
 use App\Models\Destination;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
 
 final class ListReviewRequest extends FormRequest
 {
     private const int DEFAULT_PER_PAGE = 9;
 
     private const int MAX_PER_PAGE = 50;
+
+    private ?int $destinationId = null;
 
     public function authorize(): bool
     {
@@ -38,6 +40,32 @@ final class ListReviewRequest extends FormRequest
         ];
     }
 
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->has('destination')) {
+                    return;
+                }
+
+                $value = $this->input('destination');
+
+                if (! is_string($value) || trim($value) === '') {
+                    return;
+                }
+
+                $this->destinationId = $this->resolveDestinationId(trim($value));
+
+                if ($this->destinationId === null) {
+                    $validator->errors()->add('destination', 'Destinasi tidak ditemukan.');
+                }
+            },
+        ];
+    }
+
     public function search(): ?string
     {
         $value = $this->validated('search');
@@ -51,27 +79,9 @@ final class ListReviewRequest extends FormRequest
         return $value === '' ? null : $value;
     }
 
-    public function destination(): int
+    public function destination(): ?int
     {
-        $value = $this->validated('destination');
-
-        if (! is_string($value) || $value === '') {
-            return 0;
-        }
-
-        if (is_numeric($value)) {
-            return (int) $value;
-        }
-
-        $destinationId = Destination::query()->where('slug', $value)->value('id');
-
-        if ($destinationId === null) {
-            throw ValidationException::withMessages([
-                'destination' => ['Destinasi tidak ditemukan.'],
-            ]);
-        }
-
-        return (int) $destinationId;
+        return $this->destinationId;
     }
 
     public function rate(): int
@@ -94,5 +104,30 @@ final class ListReviewRequest extends FormRequest
         }
 
         return min((int) $value, self::MAX_PER_PAGE);
+    }
+
+    /**
+     * Resolve by slug first so numeric slugs win over a matching id, then fall
+     * back to a strictly positive integer id.
+     */
+    private function resolveDestinationId(string $value): ?int
+    {
+        $destinationId = Destination::query()->where('slug', $value)->value('id');
+
+        if ($destinationId !== null) {
+            return (int) $destinationId;
+        }
+
+        if (preg_match('/^[1-9]\\d*$/', $value) !== 1) {
+            return null;
+        }
+
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($id === false) {
+            return null;
+        }
+
+        return Destination::query()->whereKey($id)->exists() ? $id : null;
     }
 }

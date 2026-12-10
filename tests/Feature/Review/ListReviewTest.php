@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Destination;
 use App\Models\Review;
+use Illuminate\Support\Facades\DB;
 
 function createReviewListDestination(): Destination
 {
@@ -94,4 +95,95 @@ describe('GET /api/reviews?search=', function () {
         'backslash underscore' => ['\\_', ['a\\_b']],
         'plain text' => ['Biasa', ['Biasa saja']],
     ]);
+});
+
+function insertReviewListDestination(int $id, string $slug): void
+{
+    DB::table('destinations')->insert([
+        'id' => $id,
+        'slug' => $slug,
+        'title' => 'Destinasi '.$slug,
+        'description' => 'desc',
+        'full_description' => 'full',
+        'image' => 'https://example.test/img.jpg',
+        'category' => 'Pantai',
+        'price' => 'Rp 10.000',
+        'location' => 'Temajuk',
+        'open_hours' => '24 jam',
+        'facilities' => '[]',
+        'activities' => '[]',
+        'tips' => '[]',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    Review::query()->create([
+        'destination_id' => $id,
+        'name' => 'Pengunjung '.$slug,
+        'text' => 'Ulasan untuk '.$slug,
+        'rating' => 4,
+    ]);
+}
+
+describe('GET /api/reviews?destination=', function () {
+    beforeEach(function () {
+        insertReviewListDestination(1, 'pantai-temajuk');
+        insertReviewListDestination(2, 'bukit-maung');
+    });
+
+    it('filters reviews by an existing destination slug or id', function (string $destination) {
+        $this->getJson('/api/reviews?destination='.rawurlencode($destination))
+            ->assertOk()
+            ->assertJsonPath('meta.pagination.total', 1)
+            ->assertJsonPath('data.0.destination.id', 'pantai-temajuk');
+    })->with([
+        'slug' => 'pantai-temajuk',
+        'slug in another case' => 'Pantai-Temajuk',
+        'numeric id' => '1',
+    ]);
+
+    it('prefers a numeric slug over a destination whose id equals it', function () {
+        insertReviewListDestination(7, '2025');
+        insertReviewListDestination(2025, 'pulau-datok');
+
+        $this->getJson('/api/reviews?destination=2025')
+            ->assertOk()
+            ->assertJsonPath('meta.pagination.total', 1)
+            ->assertJsonPath('data.0.destination.id', '2025');
+    });
+
+    it('rejects a destination that is neither an existing slug nor an existing positive id', function (string $destination) {
+        $this->getJson('/api/reviews?destination='.rawurlencode($destination))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['destination' => 'Destinasi tidak ditemukan.']);
+    })->with([
+        'zero' => '0',
+        'fraction below one' => '0.5',
+        'fraction above one' => '1.5',
+        'negative' => '-1',
+        'leading zero' => '01',
+        'scientific notation' => '1e2',
+        'missing id' => '99999',
+        'integer overflow' => '99999999999999999999999',
+        'missing slug' => 'tidak-ada',
+    ]);
+
+    it('lists every review when the destination is empty or absent', function (string $query) {
+        $this->getJson('/api/reviews'.$query)
+            ->assertOk()
+            ->assertJsonPath('meta.pagination.total', 2);
+    })->with([
+        'empty' => '?destination=',
+        'blank' => '?destination=%20%20',
+        'absent' => '',
+    ]);
+
+    it('reports destination and rate errors together', function () {
+        $this->getJson('/api/reviews?destination=99999&rate=99')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'destination' => 'Destinasi tidak ditemukan.',
+                'rate' => 'Rating maksimal 5.',
+            ]);
+    });
 });
