@@ -46,6 +46,7 @@ final class UpdateSiteSettingsRequest extends FormRequest
             'home.section_titles' => ['sometimes', 'array'],
             'home.section_titles.*' => ['sometimes', 'nullable', 'string', 'max:255'],
             'home.features' => ['sometimes', 'array'],
+            'home.features.*' => ['array'],
             'home.features.*.title' => ['sometimes', 'nullable', 'string', 'max:255'],
             'home.features.*.body' => ['sometimes', 'nullable', 'string'],
             'home.features.*.icon' => ['sometimes', 'nullable', 'string', 'max:64'],

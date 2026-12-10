@@ -48,12 +48,16 @@ final class SiteSettingsController extends Controller
 
         $payload = [];
         foreach ($rows as $row) {
-            /** @var array<mixed>|null $value */
+            /** @var mixed $value */
             $value = $row->value;
-            $payload[$row->key] = $value ?? [];
+            if (! is_array($value) || ($row->key === self::KEY_FEATURES && ! array_is_list($value))) {
+                continue;
+            }
+
+            $payload[$row->key] = $value;
         }
 
-        return $this->successResponse(data: $payload);
+        return $this->successResponse(data: (object) $payload);
     }
 
     public function update(UpdateSiteSettingsRequest $request): JsonResponse

@@ -6,12 +6,13 @@ namespace App\Http\Responses;
 
 use Illuminate\Http\JsonResponse;
 use JsonSerializable;
+use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 
 final class ApiResponse
 {
     public static function success(
-        JsonSerializable|array|null $data = null,
+        JsonSerializable|stdClass|array|null $data = null,
         string $message = 'Berhasil.',
         int $status = Response::HTTP_OK,
         array $meta = [],
@@ -41,7 +42,7 @@ final class ApiResponse
     private static function payload(
         bool $success,
         string $message,
-        JsonSerializable|array|null $data = null,
+        JsonSerializable|stdClass|array|null $data = null,
         ?array $errors = null,
         array $meta = [],
     ): array {

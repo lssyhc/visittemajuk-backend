@@ -27,7 +27,31 @@ describe('GET /api/site/settings', function () {
     it('returns empty object when no settings configured', function () {
         $this->getJson('/api/site/settings')
             ->assertOk()
-            ->assertJsonStructure(['success', 'message', 'data']);
+            ->assertSee('"data":{}', escape: false);
+    });
+
+    it('skips non-array values and preserves the features JSON list', function () {
+        DB::table('site_settings')->insert([
+            ['key' => 'home.hero', 'value' => 'null'],
+            ['key' => 'home.intro', 'value' => '"invalid"'],
+            ['key' => 'home.features', 'value' => '[{"title":"Pantai"}]'],
+        ]);
+
+        $response = $this->getJson('/api/site/settings')->assertOk();
+
+        $response->assertSee('"home.features":[{"title":"Pantai"}]', escape: false);
+        expect($response->json('data'))->toBe(['home.features' => [['title' => 'Pantai']]]);
+    });
+
+    it('omits a legacy features object from the public settings', function () {
+        DB::table('site_settings')->insert([
+            'key' => 'home.features',
+            'value' => '{"1":{"title":"Pantai"}}',
+        ]);
+
+        $this->getJson('/api/site/settings')
+            ->assertOk()
+            ->assertSee('"data":{}', escape: false);
     });
 });
 
@@ -684,6 +708,27 @@ describe('PUT /api/admin/site/settings', function () {
         'zero string' => ['0'],
         'integer' => [123],
         'boolean false' => [false],
+    ]);
+
+    it('rejects non-array feature items and preserves the stored list', function (mixed $invalidItem) {
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+
+        $features = [['title' => 'Pantai']];
+        $row = SiteSetting::query()->create([
+            'key' => 'home.features',
+            'value' => $features,
+        ]);
+
+        $response = $this->putJson('/api/admin/site/settings', [
+            'home' => ['features' => [$invalidItem]],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['home.features.0']);
+
+        expect($response->json('errors')['home.features.0'])->toBe(['Item keunggulan harus berupa daftar.']);
+        expect($row->refresh()->value)->toBe($features);
+    })->with([
+        'null item' => [null],
+        'string item' => ['abc'],
     ]);
 
     it('clears individual text fields to null via JSON null, JSON empty string, and multipart empty string', function (

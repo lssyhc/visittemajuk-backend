@@ -132,18 +132,18 @@ final class DestinationController extends Controller
     public function addGalleryImage(UploadDestinationGalleryRequest $request, Destination $destination): JsonResponse
     {
         $path = $request->file('image')->store('destinations/galleries', 'public');
+        $sortOrder = $request->validated('sort_order') ?? $this->nextGallerySortOrder($destination);
 
-        $gallery = DestinationGallery::query()->create([
-            'destination_id' => $destination->id,
+        $gallery = $destination->galleries()->create([
             'image' => $path,
-            'sort_order' => (int) ($request->validated('sort_order') ?? 0),
+            'sort_order' => (int) $sortOrder,
         ]);
 
         return $this->successResponse(
             data: [
                 'id' => $gallery->id,
                 'image' => $gallery->image,
-                'sortOrder' => $gallery->sort_order,
+                'sort_order' => $gallery->sort_order,
             ],
             message: 'Galeri destinasi berhasil ditambahkan.',
             status: Response::HTTP_CREATED,
@@ -170,6 +170,11 @@ final class DestinationController extends Controller
         }
     }
 
+    private function nextGallerySortOrder(Destination $destination): int
+    {
+        return (int) $destination->galleries()->max('sort_order') + 1;
+    }
+
     /**
      * Store gallery files for a destination.
      *
@@ -177,9 +182,7 @@ final class DestinationController extends Controller
      */
     private function storeGalleryFiles(Destination $destination, array $files): void
     {
-        $maxSortOrder = DestinationGallery::query()
-            ->where('destination_id', $destination->id)
-            ->max('sort_order') ?? 0;
+        $nextSortOrder = $this->nextGallerySortOrder($destination);
 
         foreach ($files as $index => $file) {
             $path = $file->store('destinations/galleries', 'public');
@@ -187,7 +190,7 @@ final class DestinationController extends Controller
             DestinationGallery::query()->create([
                 'destination_id' => $destination->id,
                 'image' => $path,
-                'sort_order' => $maxSortOrder + $index + 1,
+                'sort_order' => $nextSortOrder + $index,
             ]);
         }
     }

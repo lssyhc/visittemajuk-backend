@@ -11,12 +11,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use JsonSerializable;
 use Laravel\Sanctum\PersonalAccessToken;
+use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 
 abstract class Controller
 {
     protected function successResponse(
-        JsonSerializable|array|null $data = null,
+        JsonSerializable|stdClass|array|null $data = null,
         string $message = 'Berhasil.',
         int $status = Response::HTTP_OK,
         array $meta = [],

@@ -247,6 +247,7 @@ return [
         'home.section_titles' => 'judul bagian beranda',
         'home.section_titles.*' => 'judul bagian beranda',
         'home.features' => 'keunggulan',
+        'home.features.*' => 'item keunggulan',
         'home.features.*.title' => 'judul keunggulan',
         'home.features.*.body' => 'deskripsi keunggulan',
         'home.features.*.icon' => 'ikon keunggulan',

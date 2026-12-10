@@ -549,7 +549,7 @@ describe('DELETE /api/admin/destinations/{slug}', function () {
 });
 
 describe('POST /api/admin/destinations/{slug}/galleries', function () {
-    it('adds a gallery image to an existing destination', function () {
+    it('stores and returns the gallery sort order', function (array $existingOrders, array $input, int $expectedOrder) {
         Storage::fake('public');
 
         $user = User::factory()->create();
@@ -570,16 +570,34 @@ describe('POST /api/admin/destinations/{slug}/galleries', function () {
             'tips' => [],
         ]);
 
-        $this->withHeader('Authorization', 'Bearer '.$token)
+        foreach ($existingOrders as $order) {
+            $destination->galleries()->create([
+                'image' => "destinations/galleries/existing-{$order}.jpg",
+                'sort_order' => $order,
+            ]);
+        }
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
             ->post('/api/admin/destinations/pantai-temajuk/galleries', [
+                ...$input,
                 'image' => UploadedFile::fake()->image('gallery.jpg'),
-                'sort_order' => 2,
             ])
             ->assertCreated()
-            ->assertJsonPath('data.sortOrder', 2);
+            ->assertJsonPath('data.sort_order', $expectedOrder)
+            ->assertJsonMissingPath('data.sortOrder');
 
-        Storage::disk('public')->assertExists(DestinationGallery::query()->first()->image);
-    });
+        $this->assertDatabaseHas('destination_galleries', [
+            'id' => $response->json('data.id'),
+            'destination_id' => $destination->id,
+            'image' => $response->json('data.image'),
+            'sort_order' => $expectedOrder,
+        ]);
+        Storage::disk('public')->assertExists($response->json('data.image'));
+    })->with([
+        'append to the gallery' => [[1, 2], [], 3],
+        'use explicit zero' => [[1, 2], ['sort_order' => 0], 0],
+        'start the gallery at one' => [[], [], 1],
+    ]);
 });
 
 describe('GET /api/admin/destinations/{slug} (adminShow)', function () {
