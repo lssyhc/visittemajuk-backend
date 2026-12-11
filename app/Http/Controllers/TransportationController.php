@@ -117,7 +117,7 @@ final class TransportationController extends Controller
 
         return $query
             ->orderBy('id', 'desc')
-            ->with('steps:id,description,cost,duration,vehicle,transportation_id', 'tips:id,tip,transportation_id')
+            ->with('steps:id,description,cost,duration,vehicle,order,transportation_id', 'tips:id,tip,order,transportation_id')
             ->paginate($request->perPage())
             ->withQueryString();
     }

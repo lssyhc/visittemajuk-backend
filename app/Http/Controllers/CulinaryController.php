@@ -113,7 +113,7 @@ final class CulinaryController extends Controller
 
         return $query
             ->orderBy('id', 'desc')
-            ->with('specialties:id,menu,culinary_id', 'culinaryGalleries:id,image,culinary_id')
+            ->with('specialties:id,menu,order,culinary_id', 'culinaryGalleries:id,image,order,culinary_id')
             ->paginate($request->perPage())
             ->withQueryString();
     }
