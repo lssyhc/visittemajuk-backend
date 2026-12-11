@@ -13,8 +13,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AccomodationController extends Controller
@@ -51,18 +49,8 @@ final class AccomodationController extends Controller
     public function store(SaveAccomodationRequest $request): JsonResponse
     {
         $attributes = $request->accomodationAttributes();
-        $slug = Str::slug($attributes['title']);
-
-        if (Accomodation::query()->where('slug', $slug)->exists()) {
-            throw ValidationException::withMessages([
-                'title' => ['Nama akomodasi sudah digunakan.'],
-            ]);
-        }
-
-        $attributes['slug'] = $slug;
-
         $accomodation = new Accomodation;
-        $this->saveWithPublicImage($accomodation, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
+        $this->createWithPublicImage($accomodation, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
 
         foreach ($request->roomTypeAttributes() as $roomType) {
             $accomodation->roomTypes()->create($roomType);

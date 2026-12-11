@@ -147,6 +147,46 @@ describe('DELETE /api/admin/destinations/{slug}', function () {
 });
 
 describe('POST /api/admin/destinations', function () {
+    it('rejects an empty slug before storing destination files', function (string $title) {
+        $this->post('/api/admin/destinations', ['title' => $title] + lifecycleDestinationPayload() + [
+            'image' => UploadedFile::fake()->image('main.jpg'),
+            'gallery' => [UploadedFile::fake()->image('gallery.jpg')],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.title.0', 'Judul harus mengandung huruf latin atau angka.');
+
+        $this->assertDatabaseCount(Destination::class, 0);
+        expect(Storage::disk('public')->allFiles())->toBe([]);
+    })->with(['!!!', '🌊', '日本料理']);
+
+    it('removes the main image and gallery when the slug collides at insert', function () {
+        $image = UploadedFile::fake()->image('main.jpg');
+        $gallery = UploadedFile::fake()->image('gallery.jpg');
+        $paths = [
+            'destinations/'.$image->hashName(),
+            'destinations/galleries/'.$gallery->hashName(),
+        ];
+
+        Destination::creating(function (Destination $destination) use ($paths): void {
+            Storage::disk('public')->assertExists($paths);
+            $destination->getConnection()->table('destinations')->insert([
+                ...$destination->getAttributes(),
+                'image' => 'destinations/existing.jpg',
+            ]);
+        });
+
+        $this->post('/api/admin/destinations', lifecycleDestinationPayload() + [
+            'image' => $image,
+            'gallery' => [$gallery],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.title.0', 'Judul ini menghasilkan alamat halaman yang sudah dipakai data lain. Gunakan judul lain.');
+
+        $this->assertDatabaseCount(Destination::class, 0);
+        $this->assertDatabaseCount(DestinationGallery::class, 0);
+        expect(Storage::disk('public')->allFiles())->toBe([]);
+    });
+
     it('stores the main image and galleries with sequential sort orders', function () {
         $image = UploadedFile::fake()->image('main.jpg');
         $galleries = [UploadedFile::fake()->image('g1.jpg'), UploadedFile::fake()->image('g2.jpg')];

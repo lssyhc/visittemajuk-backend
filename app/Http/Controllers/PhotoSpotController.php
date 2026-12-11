@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 final class PhotoSpotController extends Controller
@@ -49,10 +48,8 @@ final class PhotoSpotController extends Controller
     public function store(SavePhotoSpotRequest $request): JsonResponse
     {
         $attributes = $request->photoSpotAttributes();
-        $attributes['slug'] = Str::slug($attributes['title']);
-
         $photoSpot = new PhotoSpot;
-        $this->saveWithPublicImage($photoSpot, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
+        $this->createWithPublicImage($photoSpot, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             data: new PhotoSpotResource($photoSpot),
@@ -77,7 +74,6 @@ final class PhotoSpotController extends Controller
     public function update(UpdatePhotoSpotRequest $request, PhotoSpot $photoSpot): JsonResponse
     {
         $attributes = $request->photoSpotAttributes();
-        $attributes['slug'] = Str::slug($attributes['title']);
         $image = $request->validated('image');
 
         if ($image instanceof UploadedFile) {

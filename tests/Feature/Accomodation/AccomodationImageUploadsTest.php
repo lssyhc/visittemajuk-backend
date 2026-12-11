@@ -48,6 +48,30 @@ beforeEach(function () {
     $this->withToken($token->plainTextToken);
 });
 
+it('rejects an empty slug before storing the image', function (string $title) {
+    $this->post('/api/admin/accomodations', ['title' => $title] + accomodationImagePayload() + [
+        'image' => UploadedFile::fake()->image('upload.jpg'),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.title.0', 'Judul harus mengandung huruf latin atau angka.');
+
+    $this->assertDatabaseCount(Accomodation::class, 0);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+})->with(['!!!', '🌊', '日本料理']);
+
+it('rejects a duplicate slug before storing the image', function () {
+    accomodationImageFixture();
+
+    $this->post('/api/admin/accomodations', ['title' => 'Resort  Test'] + accomodationImagePayload() + [
+        'image' => UploadedFile::fake()->image('upload.jpg'),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.title.0', 'Judul ini menghasilkan alamat halaman yang sudah dipakai data lain. Gunakan judul lain.');
+
+    $this->assertDatabaseCount(Accomodation::class, 1);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
 it('rejects a text image on create without creating a record', function () {
     $this->postJson('/api/admin/accomodations', accomodationImagePayload() + ['image' => 'destinations/hero.jpg'])
         ->assertUnprocessable()
@@ -88,6 +112,7 @@ it('keeps the stored image when the update sends no new image', function (array 
         ->assertOk()
         ->assertJsonPath('message', 'Akomodasi berhasil diperbarui.')
         ->assertJsonPath('data.title', 'Resort Baru')
+        ->assertJsonPath('data.id', 'resort-test')
         ->assertJsonPath('data.image', 'accomodations/existing.jpg');
 
     expect(Storage::disk('public')->allFiles())->toBe(['accomodations/existing.jpg']);

@@ -16,8 +16,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -69,15 +67,8 @@ final class DestinationController extends Controller
     public function store(CreateDestinationRequest $request): JsonResponse
     {
         $attributes = $request->destinationAttributes();
-        $slug = Str::slug($attributes['title']);
-
-        if (Destination::query()->where('slug', $slug)->exists()) {
-            throw ValidationException::withMessages([
-                'title' => ['Nama destinasi sudah digunakan.'],
-            ]);
-        }
-
-        $attributes['slug'] = $slug;
+        $model = new Destination;
+        $attributes['slug'] = $this->slugForCreate($model, $attributes['title']);
         $newFiles = [];
 
         try {
@@ -93,7 +84,7 @@ final class DestinationController extends Controller
         } catch (Throwable $exception) {
             $this->deleteNewFiles($newFiles);
 
-            throw $exception;
+            throw $this->translateSlugConflict($exception, $model);
         }
 
         $destination->load('galleries');

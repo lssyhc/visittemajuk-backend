@@ -100,6 +100,30 @@ beforeEach(function () {
     $this->withToken($token->plainTextToken);
 });
 
+it('rejects an empty slug before storing the image', function (string $title) {
+    $this->post('/api/admin/photoSpots', ['title' => $title] + photoSpotUploadPayload() + [
+        'image' => UploadedFile::fake()->image('upload.jpg'),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.title.0', 'Judul harus mengandung huruf latin atau angka.');
+
+    $this->assertDatabaseCount(PhotoSpot::class, 0);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+})->with(['!!!', '🌊', '日本料理']);
+
+it('rejects a duplicate slug before storing the image', function () {
+    photoSpotUploadFixture();
+
+    $this->post('/api/admin/photoSpots', ['title' => 'Sunset  Point'] + photoSpotUploadPayload() + [
+        'image' => UploadedFile::fake()->image('upload.jpg'),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.title.0', 'Judul ini menghasilkan alamat halaman yang sudah dipakai data lain. Gunakan judul lain.');
+
+    $this->assertDatabaseCount(PhotoSpot::class, 1);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
 it('rejects a text image without creating a record', function (string $model, string $url, string $directory) {
     $payload = $model === PhotoSpot::class ? photoSpotUploadPayload() : galleryUploadPayload($model);
 
@@ -176,29 +200,36 @@ it('cleans up the uploaded file if inserting a record fails', function (string $
     Storage::disk('public')->assertMissing($path);
 })->with('image uploads');
 
-it('replaces the previous image when the photo spot update succeeds', function () {
+it('replaces the previous image when the photo spot update succeeds and keeps the slug for a duplicate title', function () {
     $spot = photoSpotUploadFixture();
+    $spot->replicate()->fill(['slug' => 'spot-lain', 'title' => 'Spot Lain'])->save();
     $previousPath = $spot->image;
     Storage::disk('public')->put($previousPath, 'previous');
 
     $file = UploadedFile::fake()->image('replacement.jpg');
     $path = 'photospots/'.$file->hashName();
 
-    $this->post("/api/admin/photoSpots/{$spot->id}", photoSpotUploadPayload() + ['image' => $file])
+    $this->post("/api/admin/photoSpots/{$spot->id}", ['title' => 'Spot Lain'] + photoSpotUploadPayload() + ['image' => $file])
         ->assertOk()
+        ->assertJsonPath('data.title', 'Spot Lain')
+        ->assertJsonPath('data.slug', 'sunset-point')
         ->assertJsonPath('data.image', $path);
 
+    expect($spot->refresh()->slug)->toBe('sunset-point');
     Storage::disk('public')->assertExists($path)->assertMissing($previousPath);
 });
 
-it('keeps the previous photo spot image when no replacement is uploaded', function () {
+it('keeps the previous photo spot image when no replacement is uploaded and keeps the slug after renaming', function () {
     $spot = photoSpotUploadFixture();
     Storage::disk('public')->put($spot->image, 'previous');
 
-    $this->post("/api/admin/photoSpots/{$spot->id}", photoSpotUploadPayload())
+    $this->post("/api/admin/photoSpots/{$spot->id}", ['title' => 'Sunset Point Baru'] + photoSpotUploadPayload())
         ->assertOk()
+        ->assertJsonPath('data.title', 'Sunset Point Baru')
+        ->assertJsonPath('data.slug', 'sunset-point')
         ->assertJsonPath('data.image', $spot->image);
 
+    expect($spot->refresh()->slug)->toBe('sunset-point');
     expect(Storage::disk('public')->allFiles())->toBe([$spot->image]);
 });
 

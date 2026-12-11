@@ -298,7 +298,10 @@ describe('POST /api/admin/destinations', function () {
             ->assertUnprocessable()
             ->assertJsonPath('success', false)
             ->assertJsonPath('message', 'Data yang diberikan tidak valid.')
-            ->assertJsonPath('errors.title.0', 'Nama destinasi sudah digunakan.');
+            ->assertJsonPath('errors.title.0', 'Judul ini menghasilkan alamat halaman yang sudah dipakai data lain. Gunakan judul lain.');
+
+        $this->assertDatabaseCount(Destination::class, 1);
+        expect(Storage::disk('public')->allFiles())->toBe([]);
     });
 });
 

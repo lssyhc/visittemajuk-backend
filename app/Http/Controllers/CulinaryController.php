@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CulinaryController extends Controller
@@ -39,10 +38,8 @@ final class CulinaryController extends Controller
     public function store(SaveCulinaryRequest $request): JsonResponse
     {
         $attributes = $request->culinaryAttributes();
-        $attributes['slug'] = Str::slug($attributes['title']);
-
         $culinary = new Culinary;
-        $this->saveWithPublicImage($culinary, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
+        $this->createWithPublicImage($culinary, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             data: new CulinaryResource($culinary),
@@ -67,7 +64,6 @@ final class CulinaryController extends Controller
     public function update(UpdateCulinaryRequest $request, Culinary $culinary): JsonResponse
     {
         $attributes = $request->culinaryAttributes();
-        $attributes['slug'] = Str::slug($attributes['title']);
         $image = $request->validated('image');
 
         if ($image instanceof UploadedFile) {

@@ -8,10 +8,13 @@ use App\Http\Responses\ApiResponse;
 use App\Models\User;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use JsonSerializable;
 use Laravel\Sanctum\PersonalAccessToken;
 use RuntimeException;
@@ -59,6 +62,59 @@ abstract class Controller
         }
 
         PersonalAccessToken::findToken($plainTextToken)?->delete();
+    }
+
+    protected function slugForCreate(Model $model, string $title): string
+    {
+        $slug = Str::slug($title);
+
+        if ($slug === '') {
+            throw ValidationException::withMessages([
+                'title' => ['Judul harus mengandung huruf latin atau angka.'],
+            ]);
+        }
+
+        if ($model->newQuery()->where('slug', $slug)->exists()) {
+            throw $this->slugConflictValidation();
+        }
+
+        return $slug;
+    }
+
+    protected function translateSlugConflict(Throwable $exception, Model $model): Throwable
+    {
+        if ($exception instanceof UniqueConstraintViolationException
+            && $exception->index === $model->getTable().'_slug_unique'
+        ) {
+            return $this->slugConflictValidation();
+        }
+
+        return $exception;
+    }
+
+    private function slugConflictValidation(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'title' => ['Judul ini menghasilkan alamat halaman yang sudah dipakai data lain. Gunakan judul lain.'],
+        ]);
+    }
+
+    /**
+     * @param  array{title: string, ...}  $attributes
+     */
+    protected function createWithPublicImage(
+        Model $model,
+        array $attributes,
+        UploadedFile $image,
+        string $directory,
+    ): void {
+        $attributes['slug'] = $this->slugForCreate($model, $attributes['title']);
+
+        try {
+            $this->saveWithPublicImage($model, $attributes, $image, $directory);
+        } catch (UniqueConstraintViolationException $exception) {
+            throw $this->translateSlugConflict($exception, $model);
+        }
     }
 
     protected function saveWithPublicImage(

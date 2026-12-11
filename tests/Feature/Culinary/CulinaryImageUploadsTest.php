@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Culinary;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -32,6 +33,66 @@ beforeEach(function () {
 
     $token = User::factory()->create()->createToken('api-token', ['api:access']);
     $this->withToken($token->plainTextToken);
+});
+
+it('rejects an empty slug before storing the image', function (string $title) {
+    $this->post('/api/culinaries', ['title' => $title] + culinaryImagePayload() + [
+        'image' => UploadedFile::fake()->image('upload.jpg'),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.title.0', 'Judul harus mengandung huruf latin atau angka.');
+
+    $this->assertDatabaseCount(Culinary::class, 0);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+})->with(['!!!', '🌊', '日本料理']);
+
+it('rejects a duplicate slug before storing the image', function () {
+    culinaryImageFixture();
+
+    $this->post('/api/culinaries', ['title' => 'Warung  Pantai'] + culinaryImagePayload() + [
+        'image' => UploadedFile::fake()->image('upload.jpg'),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.title.0', 'Judul ini menghasilkan alamat halaman yang sudah dipakai data lain. Gunakan judul lain.');
+
+    $this->assertDatabaseCount(Culinary::class, 1);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+it('removes the uploaded image when the slug collides at insert', function () {
+    $image = UploadedFile::fake()->image('upload.jpg');
+    $path = 'culinaries/'.$image->hashName();
+
+    Culinary::creating(function (Culinary $culinary) use ($path): void {
+        Storage::disk('public')->assertExists($path);
+        $culinary->getConnection()->table('culinaries')->insert([
+            ...$culinary->getAttributes(),
+            'image' => 'culinaries/existing.jpg',
+        ]);
+    });
+
+    $this->post('/api/culinaries', culinaryImagePayload() + ['image' => $image])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.title.0', 'Judul ini menghasilkan alamat halaman yang sudah dipakai data lain. Gunakan judul lain.');
+
+    $this->assertDatabaseCount(Culinary::class, 0);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+it('propagates a unique constraint violation on another column', function () {
+    $existing = culinaryImageFixture();
+
+    Culinary::creating(function (Culinary $culinary) use ($existing): void {
+        $culinary->id = $existing->id;
+    });
+
+    $this->withoutExceptionHandling();
+    expect(fn () => $this->post('/api/culinaries', ['title' => 'Warung Baru'] + culinaryImagePayload() + [
+        'image' => UploadedFile::fake()->image('upload.jpg'),
+    ]))->toThrow(UniqueConstraintViolationException::class, 'PRIMARY');
+
+    $this->assertDatabaseCount(Culinary::class, 1);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
 });
 
 it('rejects a text image on create without creating a record', function () {
@@ -66,7 +127,7 @@ it('rejects a text image on update and keeps the stored path', function () {
     expect($culinary->refresh()->image)->toBe('culinaries/existing.jpg');
 });
 
-it('keeps the stored image when the update sends no new image', function (array $image) {
+it('keeps the stored image when the update sends no new image and keeps the slug after renaming', function (array $image) {
     $culinary = culinaryImageFixture();
     Storage::disk('public')->put($culinary->image, 'previous');
 
@@ -74,24 +135,30 @@ it('keeps the stored image when the update sends no new image', function (array 
         ->assertOk()
         ->assertJsonPath('message', 'Kuliner berhasil diperbarui.')
         ->assertJsonPath('data.title', 'Warung Baru')
+        ->assertJsonPath('data.slug', 'warung-pantai')
         ->assertJsonPath('data.image', 'culinaries/existing.jpg');
 
+    expect($culinary->refresh()->slug)->toBe('warung-pantai');
     expect(Storage::disk('public')->allFiles())->toBe(['culinaries/existing.jpg']);
 })->with([
     'omitted' => [[]],
     'empty' => [['image' => '']],
 ]);
 
-it('replaces the stored image when the update uploads a new one', function () {
+it('replaces the stored image when the update uploads a new one and keeps the slug for a duplicate title', function () {
     $culinary = culinaryImageFixture();
+    $culinary->replicate()->fill(['slug' => 'warung-lain', 'title' => 'Warung Lain'])->save();
     Storage::disk('public')->put($culinary->image, 'previous');
     $file = UploadedFile::fake()->image('replacement.jpg');
     $path = 'culinaries/'.$file->hashName();
 
-    $this->post("/api/culinaries/{$culinary->id}", culinaryImagePayload() + ['image' => $file])
+    $this->post("/api/culinaries/{$culinary->id}", ['title' => 'Warung Lain'] + culinaryImagePayload() + ['image' => $file])
         ->assertOk()
+        ->assertJsonPath('data.title', 'Warung Lain')
+        ->assertJsonPath('data.slug', 'warung-pantai')
         ->assertJsonPath('data.image', $path);
 
+    expect($culinary->refresh()->slug)->toBe('warung-pantai');
     Storage::disk('public')->assertExists($path)->assertMissing('culinaries/existing.jpg');
 });
 
