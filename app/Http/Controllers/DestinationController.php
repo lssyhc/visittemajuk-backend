@@ -15,13 +15,19 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 final class DestinationController extends Controller
 {
+    private const IMAGE_DIRECTORY = 'destinations';
+
+    private const GALLERY_DIRECTORY = 'destinations/galleries';
+
     public function index(ListDestinationRequest $request): JsonResponse
     {
         $paginator = $this->paginatedDestinations($request, searchDescription: true, eagerGalleries: true);
@@ -72,12 +78,23 @@ final class DestinationController extends Controller
         }
 
         $attributes['slug'] = $slug;
-        $attributes['image'] = $request->file('image')->store('destinations', 'public');
+        $newFiles = [];
 
-        $destination = Destination::query()->create($attributes);
+        try {
+            $attributes['image'] = $this->storePublicUpload($request->file('image'), self::IMAGE_DIRECTORY, $newFiles);
+            $galleryPaths = $this->storeGalleryUploads($request->galleryFiles(), $newFiles);
 
-        // Handle gallery files
-        $this->storeGalleryFiles($destination, $request->galleryFiles());
+            $destination = DB::transaction(function () use ($attributes, $galleryPaths): Destination {
+                $destination = Destination::query()->create($attributes);
+                $this->createGalleryRows($destination, $galleryPaths);
+
+                return $destination;
+            });
+        } catch (Throwable $exception) {
+            $this->deleteNewFiles($newFiles);
+
+            throw $exception;
+        }
 
         $destination->load('galleries');
 
@@ -91,19 +108,48 @@ final class DestinationController extends Controller
     public function update(UpdateDestinationRequest $request, Destination $destination): JsonResponse
     {
         $attributes = $request->destinationAttributes();
+        $removedGalleryIds = $request->removedGalleryIds();
+        $newFiles = [];
 
-        if ($request->hasFile('image')) {
-            $this->deleteStoredImage($destination->image);
-            $attributes['image'] = $request->file('image')->store('destinations', 'public');
+        try {
+            if ($request->hasFile('image')) {
+                $attributes['image'] = $this->storePublicUpload($request->file('image'), self::IMAGE_DIRECTORY, $newFiles);
+            }
+
+            $galleryPaths = $this->storeGalleryUploads($request->galleryFiles(), $newFiles);
+
+            [$replacedImage, $removedGalleryPaths] = DB::transaction(
+                function () use ($destination, $attributes, $removedGalleryIds, $galleryPaths): array {
+                    $current = Destination::query()->lockForUpdate()->findOrFail($destination->getKey());
+                    $destination->setRawAttributes($current->getAttributes(), sync: true);
+                    $previousImage = $destination->image;
+
+                    $destination->fill($attributes);
+
+                    if (! $destination->save()) {
+                        throw new RuntimeException('Could not save the destination.');
+                    }
+
+                    $removedGalleryPaths = $this->deleteGalleryRows($destination, $removedGalleryIds);
+                    $this->createGalleryRows($destination, $galleryPaths);
+
+                    return [
+                        array_key_exists('image', $attributes) ? $previousImage : null,
+                        $removedGalleryPaths,
+                    ];
+                },
+            );
+        } catch (Throwable $exception) {
+            $this->deleteNewFiles($newFiles);
+
+            throw $exception;
         }
 
-        $destination->update($attributes);
+        $this->deletePublicFile($replacedImage, self::IMAGE_DIRECTORY);
 
-        // Remove gallery images that were marked for deletion
-        $this->removeGalleryImages($destination, $request->removedGalleryIds());
-
-        // Handle new gallery files
-        $this->storeGalleryFiles($destination, $request->galleryFiles());
+        foreach ($removedGalleryPaths as $path) {
+            $this->deletePublicFile($path, self::GALLERY_DIRECTORY);
+        }
 
         $destination->load('galleries');
 
@@ -115,14 +161,23 @@ final class DestinationController extends Controller
 
     public function destroy(Destination $destination): JsonResponse
     {
-        $this->deleteStoredImage($destination->image);
+        // Galleries and reviews are removed by their ON DELETE CASCADE foreign keys.
+        [$image, $galleryPaths] = DB::transaction(function () use ($destination): array {
+            $current = Destination::query()->lockForUpdate()->findOrFail($destination->getKey());
+            $galleryPaths = DestinationGallery::query()
+                ->where('destination_id', $current->id)
+                ->lockForUpdate()
+                ->pluck('image')
+                ->all();
 
-        $destination->load('galleries');
-        foreach ($destination->galleries as $gallery) {
-            $this->deleteStoredImage($gallery->image);
+            return $current->delete() ? [$current->image, $galleryPaths] : [null, []];
+        });
+
+        $this->deletePublicFile($image, self::IMAGE_DIRECTORY);
+
+        foreach ($galleryPaths as $path) {
+            $this->deletePublicFile($path, self::GALLERY_DIRECTORY);
         }
-
-        $destination->delete();
 
         return $this->successResponse(
             message: 'Destinasi berhasil dihapus.',
@@ -131,13 +186,21 @@ final class DestinationController extends Controller
 
     public function addGalleryImage(UploadDestinationGalleryRequest $request, Destination $destination): JsonResponse
     {
-        $path = $request->file('image')->store('destinations/galleries', 'public');
-        $sortOrder = $request->validated('sort_order') ?? $this->nextGallerySortOrder($destination);
+        $newFiles = [];
 
-        $gallery = $destination->galleries()->create([
-            'image' => $path,
-            'sort_order' => (int) $sortOrder,
-        ]);
+        try {
+            $path = $this->storePublicUpload($request->file('image'), self::GALLERY_DIRECTORY, $newFiles);
+            $sortOrder = $request->validated('sort_order') ?? $this->nextGallerySortOrder($destination);
+
+            $gallery = $destination->galleries()->create([
+                'image' => $path,
+                'sort_order' => (int) $sortOrder,
+            ]);
+        } catch (Throwable $exception) {
+            $this->deleteNewFiles($newFiles);
+
+            throw $exception;
+        }
 
         return $this->successResponse(
             data: [
@@ -152,22 +215,11 @@ final class DestinationController extends Controller
 
     public function removeGalleryImage(DestinationGallery $gallery): JsonResponse
     {
-        $this->deleteStoredImage($gallery->image);
-        $gallery->delete();
+        $this->deleteWithPublicImage($gallery, self::GALLERY_DIRECTORY);
 
         return $this->successResponse(
             message: 'Galeri destinasi berhasil dihapus.',
         );
-    }
-
-    private function deleteStoredImage(?string $path): void
-    {
-        if ($path === null || $path === '') {
-            return;
-        }
-        if (str_starts_with($path, 'destinations/')) {
-            Storage::disk('public')->delete($path);
-        }
     }
 
     private function nextGallerySortOrder(Destination $destination): int
@@ -176,17 +228,65 @@ final class DestinationController extends Controller
     }
 
     /**
-     * Store gallery files for a destination.
+     * Store an upload on the public disk and record it for cleanup.
      *
-     * @param  array<int, UploadedFile>  $files
+     * @param  list<array{0: string, 1: string}>  $newFiles
      */
-    private function storeGalleryFiles(Destination $destination, array $files): void
+    private function storePublicUpload(UploadedFile $file, string $directory, array &$newFiles): string
+    {
+        $path = $file->store($directory, 'public');
+
+        if ($path === false) {
+            throw new RuntimeException('Could not store the uploaded image.');
+        }
+
+        $newFiles[] = [$path, $directory];
+
+        return $path;
+    }
+
+    /**
+     * @param  array<int, UploadedFile>  $files
+     * @param  list<array{0: string, 1: string}>  $newFiles
+     * @return list<string>
+     */
+    private function storeGalleryUploads(array $files, array &$newFiles): array
+    {
+        $paths = [];
+
+        foreach ($files as $file) {
+            $paths[] = $this->storePublicUpload($file, self::GALLERY_DIRECTORY, $newFiles);
+        }
+
+        return $paths;
+    }
+
+    /**
+     * Delete files written by a request whose database changes failed.
+     *
+     * @param  list<array{0: string, 1: string}>  $newFiles
+     */
+    private function deleteNewFiles(array $newFiles): void
+    {
+        foreach ($newFiles as [$path, $directory]) {
+            try {
+                $this->deletePublicFile($path, $directory);
+            } catch (Throwable $cleanupException) {
+                report($cleanupException);
+            }
+        }
+    }
+
+    /**
+     * Create gallery rows after the destination's current last sort order.
+     *
+     * @param  list<string>  $paths
+     */
+    private function createGalleryRows(Destination $destination, array $paths): void
     {
         $nextSortOrder = $this->nextGallerySortOrder($destination);
 
-        foreach ($files as $index => $file) {
-            $path = $file->store('destinations/galleries', 'public');
-
+        foreach ($paths as $index => $path) {
             DestinationGallery::query()->create([
                 'destination_id' => $destination->id,
                 'image' => $path,
@@ -196,25 +296,34 @@ final class DestinationController extends Controller
     }
 
     /**
-     * Remove the destination's gallery images by their IDs.
+     * Delete the destination's gallery rows by their IDs and return their image paths.
      *
      * @param  list<int>  $galleryIds
+     * @return list<string>
      */
-    private function removeGalleryImages(Destination $destination, array $galleryIds): void
+    private function deleteGalleryRows(Destination $destination, array $galleryIds): array
     {
-        if (empty($galleryIds)) {
-            return;
+        if ($galleryIds === []) {
+            return [];
         }
 
         $galleries = DestinationGallery::query()
             ->where('destination_id', $destination->id)
             ->whereIn('id', $galleryIds)
+            ->lockForUpdate()
             ->get();
 
+        $paths = [];
+
         foreach ($galleries as $gallery) {
-            $this->deleteStoredImage($gallery->image);
-            $gallery->delete();
+            if (! $gallery->delete()) {
+                throw new RuntimeException('Could not delete the destination gallery.');
+            }
+
+            $paths[] = $gallery->image;
         }
+
+        return $paths;
     }
 
     private function paginatedDestinations(ListDestinationRequest $request, bool $searchDescription, bool $eagerGalleries = false): LengthAwarePaginator
