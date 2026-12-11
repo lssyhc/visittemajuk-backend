@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Accomodation;
 
+use App\Http\Validation\HasImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SaveAccomodationRequest extends FormRequest
 {
+    use HasImageUploadMessage {
+        messages as private imageUploadMessages;
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -15,15 +20,11 @@ final class SaveAccomodationRequest extends FormRequest
 
     public function rules(): array
     {
-        $image = $this->hasFile('image')
-            ? 'required|image|mimes:jpg,jpeg,webp|max:1024'
-            : 'required|string|max:255';
-
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string'],
             'fullDescription' => ['required', 'string'],
-            'image' => $image,
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'category' => ['required', 'string', 'in:resort,wisma,bungalow,homestay,villa'],
             'minPrice' => ['required', 'numeric', 'min:0'],
             'maxPrice' => ['required', 'numeric', 'min:0'],
@@ -43,7 +44,7 @@ final class SaveAccomodationRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
+        return $this->imageUploadMessages() + [
             'image.mimes' => 'Gambar harus berformat jpg, jpeg, atau webp.',
             'image.max' => 'Ukuran gambar tidak boleh lebih dari 1 MB.',
             'category.in' => 'Kategori harus salah satu dari: resort, wisma, bungalow, homestay, villa.',
@@ -62,7 +63,6 @@ final class SaveAccomodationRequest extends FormRequest
      *     title: string,
      *     description: string,
      *     full_description: string,
-     *     image: string,
      *     category: string,
      *     min_price: string,
      *     max_price: string,
@@ -81,7 +81,6 @@ final class SaveAccomodationRequest extends FormRequest
             'title' => (string) $validated['title'],
             'description' => (string) $validated['description'],
             'full_description' => (string) $validated['fullDescription'],
-            'image' => (string) $validated['image'],
             'category' => (string) $validated['category'],
             'min_price' => (string) $validated['minPrice'],
             'max_price' => (string) $validated['maxPrice'],

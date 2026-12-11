@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Article;
 
+use App\Http\Validation\HasImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SaveArticleRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;
@@ -15,12 +18,10 @@ final class SaveArticleRequest extends FormRequest
 
     public function rules(): array
     {
-        $image = $this->hasFile('image') ? 'required|image|mimes:jpg,jpeg,webp|max:1024' : 'required|string|max:255';
-
         return [
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string'],
-            'image' => $image,
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'user_id' => ['required', 'integer'],
         ];
     }
@@ -29,7 +30,6 @@ final class SaveArticleRequest extends FormRequest
      * @return array{
      *     title: string,
      *     content: string,
-     *     image: string,
      *     user_id: int,
      * }
      */
@@ -40,7 +40,6 @@ final class SaveArticleRequest extends FormRequest
         return [
             'title' => (string) $validated['title'],
             'content' => (string) $validated['content'],
-            'image' => (string) $validated['image'],
             'user_id' => (int) $validated['user_id'],
         ];
     }

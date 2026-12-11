@@ -6,17 +6,20 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Culinary\ListCulinaryRequest;
 use App\Http\Requests\Culinary\SaveCulinaryRequest;
+use App\Http\Requests\Culinary\UpdateCulinaryRequest;
 use App\Http\Resources\CulinaryResource;
 use App\Models\Culinary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CulinaryController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'culinaries';
+
     /**
      * Display a listing of the resource.
      */
@@ -35,15 +38,11 @@ final class CulinaryController extends Controller
      */
     public function store(SaveCulinaryRequest $request): JsonResponse
     {
-
         $attributes = $request->culinaryAttributes();
         $attributes['slug'] = Str::slug($attributes['title']);
 
-        if ($request->hasFile('image')) {
-            $attributes['image'] = $request->file('image')->store('culinaries', 'public');
-        }
-
-        $culinary = Culinary::query()->create($attributes);
+        $culinary = new Culinary;
+        $this->saveWithPublicImage($culinary, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             data: new CulinaryResource($culinary),
@@ -65,17 +64,18 @@ final class CulinaryController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(SaveCulinaryRequest $request, Culinary $culinary): JsonResponse
+    public function update(UpdateCulinaryRequest $request, Culinary $culinary): JsonResponse
     {
-        $updateCulinary = Culinary::findOrFail($culinary->id);
-        $updateCulinaryData = $request->culinaryAttributes();
-        $updateCulinaryData['slug'] = Str::slug($updateCulinaryData['title']);
+        $attributes = $request->culinaryAttributes();
+        $attributes['slug'] = Str::slug($attributes['title']);
+        $image = $request->validated('image');
 
-        if ($request->hasFile('image') && $updateCulinary['image'] != $request->image) {
-            Storage::disk('public')->delete($updateCulinary['image']);
-            $updateCulinaryData['image'] = $request->file('image')->store('culinaries', 'public');
+        if ($image instanceof UploadedFile) {
+            $previousImage = $this->saveWithPublicImage($culinary, $attributes, $image, self::IMAGE_DIRECTORY);
+            $this->deletePublicFile($previousImage, self::IMAGE_DIRECTORY);
+        } else {
+            $culinary->update($attributes);
         }
-        $updateCulinary->update($updateCulinaryData);
 
         return $this->successResponse(
             data: new CulinaryResource($culinary->refresh()),
@@ -88,9 +88,7 @@ final class CulinaryController extends Controller
      */
     public function destroy(Culinary $culinary): JsonResponse
     {
-        $deleteCulinary = Culinary::find($culinary->id);
-        Storage::disk('public')->delete($deleteCulinary['image']);
-        $deleteCulinary->delete();
+        $this->deleteWithPublicImage($culinary, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Kuliner berhasil dihapus.',

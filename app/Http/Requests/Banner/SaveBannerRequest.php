@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Banner;
 
+use App\Http\Validation\HasImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SaveBannerRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;
@@ -15,13 +18,11 @@ final class SaveBannerRequest extends FormRequest
 
     public function rules(): array
     {
-        $image = $this->hasFile('image') ? 'required|image|mimes:jpg,jpeg,webp|max:1024' : 'required|string|max:255';
-
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:255'],
             'menu' => ['required', 'string'],
-            'image' => $image,
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
         ];
     }
 
@@ -29,8 +30,7 @@ final class SaveBannerRequest extends FormRequest
      * @return array{
      *     title : string,
      *     description: string,
-     *     menu: string,
-     *     image: string
+     *     menu: string
      * }
      */
     public function bannerAttributes(): array
@@ -41,7 +41,6 @@ final class SaveBannerRequest extends FormRequest
             'title' => (string) $validated['title'],
             'description' => (string) $validated['description'],
             'menu' => (string) $validated['menu'],
-            'image' => (string) $validated['image'],
         ];
     }
 }
