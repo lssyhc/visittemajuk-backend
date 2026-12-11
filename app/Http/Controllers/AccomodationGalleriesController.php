@@ -8,22 +8,24 @@ use App\Http\Requests\AccomodationGalleries\SaveAccomodationGalleriesRequest;
 use App\Http\Resources\AccomodationGalleriesResource;
 use App\Models\AccomodationGalleries;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AccomodationGalleriesController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'accomodations/galleries';
+
     /**
      * Store a newly created resource in storage.
      */
     public function store(SaveAccomodationGalleriesRequest $request): JsonResponse
     {
-        $accomodationGalleries = $request->accomodationGalleriesAttributes();
-        $accomodationGalleries['image'] = $request->hasFile('image')
-            ? $request->file('image')->store('accomodations/galleries', 'public')
-            : $accomodationGalleries['image'];
-
-        $gallery = AccomodationGalleries::query()->create($accomodationGalleries);
+        $gallery = new AccomodationGalleries;
+        $this->saveWithPublicImage(
+            $gallery,
+            $request->accomodationGalleriesAttributes(),
+            $request->validated('image'),
+            self::IMAGE_DIRECTORY,
+        );
 
         return $this->successResponse(
             data: new AccomodationGalleriesResource($gallery),
@@ -51,9 +53,7 @@ final class AccomodationGalleriesController extends Controller
      */
     public function destroy(AccomodationGalleries $accomodationGalleries): JsonResponse
     {
-        $accomodationGalleries = AccomodationGalleries::find($accomodationGalleries->id);
-        Storage::disk('public')->delete($accomodationGalleries['image']);
-        $accomodationGalleries->delete();
+        $this->deleteWithPublicImage($accomodationGalleries, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Galeri akomodasi berhasil dihapus.'

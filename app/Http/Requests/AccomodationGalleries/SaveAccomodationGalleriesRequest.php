@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\AccomodationGalleries;
 
+use App\Http\Validation\HasImageUploadMessage;
 use App\Models\Accomodation;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\ValidationException;
 
 final class SaveAccomodationGalleriesRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;
@@ -17,17 +20,14 @@ final class SaveAccomodationGalleriesRequest extends FormRequest
 
     public function rules(): array
     {
-        $image = $this->hasFile('image') ? 'required|image|mimes:jpg,jpeg,webp|max:1024' : 'required|string|max:255';
-
         return [
-            'image' => $image,
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'accomodation_id' => ['required'],
         ];
     }
 
     /**
      * @return array{
-     *     image: string,
      *     accomodation_id: int
      * }
      */
@@ -47,7 +47,6 @@ final class SaveAccomodationGalleriesRequest extends FormRequest
         }
 
         return [
-            'image' => (string) $validated['image'],
             'accomodation_id' => (int) $accomodationId,
         ];
     }

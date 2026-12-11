@@ -8,22 +8,24 @@ use App\Http\Requests\CulinaryGalleries\SaveCulinaryGalleriesRequest;
 use App\Http\Resources\CulinaryGalleriesResource;
 use App\Models\CulinaryGalleries;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CulinaryGalleriesController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'culinaries/galleries';
+
     /**
      * Store a newly created resource in storage.
      */
     public function store(SaveCulinaryGalleriesRequest $request): JsonResponse
     {
-        $culinaryGalleries = $request->culinaryGalleriesAttributes();
-        $culinaryGalleries['image'] = $request->hasFile('image')
-            ? $request->file('image')->store('culinaries/galleries', 'public')
-            : $culinaryGalleries['image'];
-
-        $culinary = CulinaryGalleries::query()->create($culinaryGalleries);
+        $culinary = new CulinaryGalleries;
+        $this->saveWithPublicImage(
+            $culinary,
+            $request->culinaryGalleriesAttributes(),
+            $request->validated('image'),
+            self::IMAGE_DIRECTORY,
+        );
 
         return $this->successResponse(
             data: new CulinaryGalleriesResource($culinary),
@@ -37,9 +39,7 @@ final class CulinaryGalleriesController extends Controller
      */
     public function destroy(CulinaryGalleries $culinaryGalleries)
     {
-        $culinaryGalleries = CulinaryGalleries::find($culinaryGalleries->id);
-        Storage::disk('public')->delete($culinaryGalleries['image']);
-        $culinaryGalleries->delete();
+        $this->deleteWithPublicImage($culinaryGalleries, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Galeri kuliner berhasil dihapus.'

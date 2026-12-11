@@ -11,13 +11,15 @@ use App\Http\Resources\PhotoSpotResource;
 use App\Models\PhotoSpot;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 final class PhotoSpotController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'photospots';
+
     /**
      * Display a listing of the resource.
      */
@@ -49,11 +51,8 @@ final class PhotoSpotController extends Controller
         $attributes = $request->photoSpotAttributes();
         $attributes['slug'] = Str::slug($attributes['title']);
 
-        if ($request->hasFile('image')) {
-            $attributes['image'] = $request->file('image')->store('photospots', 'public');
-        }
-
-        $photoSpot = PhotoSpot::query()->create($attributes);
+        $photoSpot = new PhotoSpot;
+        $this->saveWithPublicImage($photoSpot, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             data: new PhotoSpotResource($photoSpot),
@@ -77,21 +76,19 @@ final class PhotoSpotController extends Controller
      */
     public function update(UpdatePhotoSpotRequest $request, PhotoSpot $photoSpot): JsonResponse
     {
-        $updatePhotoSpot = PhotoSpot::findOrFail($photoSpot->id);
-        $updatePhotoSpotData = $request->photoSpotAttributes();
-        $updatePhotoSpotData['slug'] = Str::slug($updatePhotoSpotData['title']);
+        $attributes = $request->photoSpotAttributes();
+        $attributes['slug'] = Str::slug($attributes['title']);
+        $image = $request->validated('image');
 
-        if ($request->hasFile('image')) {
-            Storage::disk('public')->delete($updatePhotoSpot->image);
-            $updatePhotoSpotData['image'] = $request->file('image')->store('photospots', 'public');
+        if ($image instanceof UploadedFile) {
+            $previousImage = $this->saveWithPublicImage($photoSpot, $attributes, $image, self::IMAGE_DIRECTORY);
+            $this->deletePublicFile($previousImage, self::IMAGE_DIRECTORY);
         } else {
-            $updatePhotoSpotData['image'] = $updatePhotoSpot->image;
+            $photoSpot->update($attributes);
         }
 
-        $updatePhotoSpot->update($updatePhotoSpotData);
-
         return $this->successResponse(
-            data: new PhotoSpotResource($photoSpot->refresh()),
+            data: new PhotoSpotResource($photoSpot),
             message: 'Foto spot berhasil diperbarui.',
         );
     }
@@ -101,9 +98,7 @@ final class PhotoSpotController extends Controller
      */
     public function destroy(PhotoSpot $photoSpot): JsonResponse
     {
-        $deletePhotoSpot = PhotoSpot::find($photoSpot->id);
-        Storage::disk('public')->delete($deletePhotoSpot['image']);
-        $deletePhotoSpot->delete();
+        $this->deleteWithPublicImage($photoSpot, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Foto spot berhasil dihapus.',

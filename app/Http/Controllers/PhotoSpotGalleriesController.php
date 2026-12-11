@@ -8,22 +8,24 @@ use App\Http\Requests\PhotoSpotGalleries\SavePhotoSpotGalleriesRequest;
 use App\Http\Resources\PhotoSpotGalleriesResource;
 use App\Models\PhotoSpotGalleries;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 final class PhotoSpotGalleriesController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'photospots/galleries';
+
     /**
      * Store a newly created resource in storage.
      */
     public function store(SavePhotoSpotGalleriesRequest $request): JsonResponse
     {
-        $photoSpotGalleries = $request->photoSpotGalleriesAttributes();
-        $photoSpotGalleries['image'] = $request->hasFile('image')
-            ? $request->file('image')->store('photospots/galleries', 'public')
-            : $photoSpotGalleries['image'];
-
-        $gallery = PhotoSpotGalleries::query()->create($photoSpotGalleries);
+        $gallery = new PhotoSpotGalleries;
+        $this->saveWithPublicImage(
+            $gallery,
+            $request->photoSpotGalleriesAttributes(),
+            $request->validated('image'),
+            self::IMAGE_DIRECTORY,
+        );
 
         return $this->successResponse(
             data: new PhotoSpotGalleriesResource($gallery),
@@ -51,9 +53,7 @@ final class PhotoSpotGalleriesController extends Controller
      */
     public function destroy(PhotoSpotGalleries $photoSpotGalleries): JsonResponse
     {
-        $photoSpotGalleries = PhotoSpotGalleries::find($photoSpotGalleries->id);
-        Storage::disk('public')->delete($photoSpotGalleries['image']);
-        $photoSpotGalleries->delete();
+        $this->deleteWithPublicImage($photoSpotGalleries, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Galeri foto spot berhasil dihapus.'
