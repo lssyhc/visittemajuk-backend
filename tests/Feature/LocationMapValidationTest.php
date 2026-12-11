@@ -224,6 +224,31 @@ function locationMapDestinationOnlyAccepted(): array
         'place link' => 'https://www.google.com/maps/place/Pantai+Temajuk/@1.9,109.6,15z',
         'plain http' => 'http://example.com/peta',
         'uppercase scheme' => 'HTTPS://example.com/peta',
+        'single-label host with port' => 'http://localhost:8000/peta',
+        'brackets in query' => 'https://example.com/peta?titik[]=1',
+        'unicode host' => 'https://bücher.example/peta',
+    ];
+}
+
+/**
+ * Absolute http(s) URLs that the browser's URL parser would accept after encoding,
+ * but the `url` rule rejects. The frontend mirrors these in tests/unit/locationMapUrl.test.ts.
+ *
+ * @return array<string, string>
+ */
+function locationMapDestinationRejected(): array
+{
+    return [
+        'space in path' => 'https://example.com/a b',
+        'pipe in path' => 'https://example.com/a|b',
+        'stray percent' => 'https://example.com/%zz',
+        'braces in path' => 'https://example.com/{x}',
+        'backslash' => 'http://example.com\\a',
+        'quote in path' => 'https://example.com/a"b',
+        'angle bracket in path' => 'https://example.com/a<b',
+        'caret in path' => 'https://example.com/a^b',
+        'backtick in path' => 'https://example.com/a`b',
+        'space in host' => 'https://exa mple.com/peta',
     ];
 }
 
@@ -323,7 +348,17 @@ describe('store', function () use ($modules, $embedModules) {
             ->assertJsonValidationErrors(['location_map']);
 
         $this->assertDatabaseCount(locationMapModelClass($module), 0);
+        expect(Storage::disk('public')->allFiles())->toBe([]);
     })->with($embedModules)->with(locationMapEmbedOnlyRejected());
+
+    it('rejects a destination URL the url rule does not accept', function (string $value) {
+        $this->post('/api/admin/destinations', locationMapStorePayload('destination', $value))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['locationMap']);
+
+        $this->assertDatabaseCount(Destination::class, 0);
+        expect(Storage::disk('public')->allFiles())->toBe([]);
+    })->with(locationMapDestinationRejected());
 
     it('stores any absolute http(s) URL for a destination', function (string $value) {
         $this->post('/api/admin/destinations', locationMapStorePayload('destination', $value))
@@ -376,6 +411,17 @@ describe('update', function () use ($modules, $embedModules) {
 
         expect(locationMapStored($module))->toBe(LOCATION_MAP_STORED);
     })->with($embedModules)->with(locationMapEmbedOnlyRejected());
+
+    it('rejects a destination URL the url rule does not accept and keeps the stored record', function (string $value) {
+        $config = locationMapModules()['destination'];
+        $record = ($config['create'])();
+
+        $this->post(($config['update'])($record), locationMapUpdatePayload('destination', $value))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['locationMap']);
+
+        expect(locationMapStored('destination'))->toBe(LOCATION_MAP_STORED);
+    })->with(locationMapDestinationRejected());
 
     it('updates a destination to any absolute http(s) URL', function (string $value) {
         $config = locationMapModules()['destination'];
