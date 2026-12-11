@@ -29,7 +29,7 @@ describe('PhotoSpot tips contract', function () {
             'nearestAttraction' => ['Pantai Temajuk'],
         ], $overrides);
 
-        $this->existingSpot = fn (): PhotoSpot => PhotoSpot::create([
+        $this->createExistingSpot = fn (): PhotoSpot => PhotoSpot::create([
             'title' => 'Sunset Point',
             'description' => 'Nice spot.',
             'full_description' => 'Full description.',
@@ -66,7 +66,7 @@ describe('PhotoSpot tips contract', function () {
     });
 
     it('replaces the tips with the submitted list in order when updating a spot', function () {
-        $spot = ($this->existingSpot)();
+        $spot = ($this->createExistingSpot)();
 
         $this->withHeader('Authorization', 'Bearer '.$this->token)
             ->post("/api/admin/photoSpots/{$spot->id}", ($this->spotPayload)([
@@ -79,7 +79,7 @@ describe('PhotoSpot tips contract', function () {
     });
 
     it('clears the tips when updating a spot without the tips key', function () {
-        $spot = ($this->existingSpot)();
+        $spot = ($this->createExistingSpot)();
 
         $this->withHeader('Authorization', 'Bearer '.$this->token)
             ->post("/api/admin/photoSpots/{$spot->id}", ($this->spotPayload)())
@@ -89,20 +89,23 @@ describe('PhotoSpot tips contract', function () {
         expect($spot->refresh()->tips)->toBe([]);
     });
 
-    it('rejects tips sent as a string', function (bool $existing) {
-        $spot = $existing ? ($this->existingSpot)() : null;
-        $url = $spot ? "/api/admin/photoSpots/{$spot->id}" : '/api/admin/photoSpots';
-
+    it('rejects tips sent as a string when creating a spot', function () {
         $this->withHeader('Authorization', 'Bearer '.$this->token)
-            ->post($url, ($this->spotPayload)(['tips' => 'Bawa tripod']))
+            ->post('/api/admin/photoSpots', ($this->spotPayload)(['tips' => 'Bawa tripod']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['tips']);
 
-        if ($spot) {
-            expect($spot->refresh()->tips)->toBe(['Bawa tripod', 'Datang sebelum senja', 'Pakai filter ND']);
-        }
-    })->with([
-        'create' => [false],
-        'update' => [true],
-    ]);
+        expect(PhotoSpot::count())->toBe(0);
+    });
+
+    it('rejects tips sent as a string when updating a spot and keeps the saved tips', function () {
+        $spot = ($this->createExistingSpot)();
+
+        $this->withHeader('Authorization', 'Bearer '.$this->token)
+            ->post("/api/admin/photoSpots/{$spot->id}", ($this->spotPayload)(['tips' => 'Bawa tripod']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['tips']);
+
+        expect($spot->refresh()->tips)->toBe(['Bawa tripod', 'Datang sebelum senja', 'Pakai filter ND']);
+    });
 });
