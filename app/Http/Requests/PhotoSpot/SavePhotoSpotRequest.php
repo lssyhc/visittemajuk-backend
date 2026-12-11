@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\PhotoSpot;
 
 use App\Http\Validation\HasImageUploadMessage;
+use App\Rules\GoogleMapsEmbedUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SavePhotoSpotRequest extends FormRequest
@@ -26,7 +27,7 @@ final class SavePhotoSpotRequest extends FormRequest
             'category' => ['required', 'string', 'max:255'],
             'bestHour' => ['required', 'string', 'max:255'],
             'location' => ['required', 'string'],
-            'location_map' => ['nullable', 'string', 'max:512'],
+            'location_map' => ['nullable', 'string', 'max:512', new GoogleMapsEmbedUrl],
             'tips' => ['sometimes', 'array'],
             'tips.*' => ['required', 'string'],
             'nearestAttraction' => ['present', 'array'],

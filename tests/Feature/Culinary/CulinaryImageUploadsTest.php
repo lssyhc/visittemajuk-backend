@@ -17,7 +17,7 @@ function culinaryImagePayload(): array
         'category' => 'Seafood',
         'price' => 'Rp50.000',
         'location' => 'Temajuk',
-        'location_map' => 'https://maps.example.test/warung',
+        'location_map' => 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3989.2!2d109.17!3d2.01',
         'open_hours' => '09:00-17:00',
         'contact' => '08123456789',
     ];

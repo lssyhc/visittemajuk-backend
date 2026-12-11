@@ -27,7 +27,7 @@ final class UpdateDestinationRequest extends FormRequest
             'category' => ['required', 'string', 'max:255'],
             'price' => ['required', 'string', 'max:255'],
             'location' => ['required', 'string'],
-            'locationMap' => ['nullable', 'string', 'max:512'],
+            'locationMap' => ['nullable', 'string', 'max:512', 'url:http,https'],
             'openHours' => ['required', 'string', 'max:255'],
             'facilities' => ['sometimes', 'nullable', 'array'],
             'facilities.*' => ['required', 'string', 'max:255'],
@@ -49,6 +49,7 @@ final class UpdateDestinationRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'locationMap.url' => 'Tautan peta harus berupa URL lengkap yang diawali http:// atau https://.',
             'removed_gallery_ids.*.exists' => 'Gambar galeri yang dipilih tidak ditemukan pada destinasi ini.',
         ];
     }

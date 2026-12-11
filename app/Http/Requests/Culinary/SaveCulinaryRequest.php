@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Culinary;
 
 use App\Http\Validation\HasImageUploadMessage;
+use App\Rules\GoogleMapsEmbedUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SaveCulinaryRequest extends FormRequest
@@ -26,7 +27,7 @@ final class SaveCulinaryRequest extends FormRequest
             'category' => ['required', 'string', 'max:255'],
             'price' => ['required', 'string', 'max:255'],
             'location' => ['required', 'string', 'max:255'],
-            'location_map' => ['nullable', 'string', 'max:512'],
+            'location_map' => ['nullable', 'string', 'max:512', new GoogleMapsEmbedUrl],
             'open_hours' => ['required', 'string', 'max:255'],
             'contact' => ['required', 'string', 'max:255'],
         ];

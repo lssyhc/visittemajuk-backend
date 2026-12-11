@@ -24,7 +24,7 @@ final class CreateDestinationRequest extends FormRequest
             'category' => ['required', 'string', 'max:255'],
             'price' => ['required', 'string', 'max:255'],
             'location' => ['required', 'string'],
-            'locationMap' => ['nullable', 'string', 'max:512'],
+            'locationMap' => ['nullable', 'string', 'max:512', 'url:http,https'],
             'openHours' => ['required', 'string', 'max:255'],
             'facilities' => ['sometimes', 'nullable', 'array'],
             'facilities.*' => ['required', 'string', 'max:255'],
@@ -34,6 +34,13 @@ final class CreateDestinationRequest extends FormRequest
             'tips.*' => ['required', 'string', 'max:512'],
             'gallery' => ['sometimes', 'array'],
             'gallery.*' => ['image', 'mimes:jpg,jpeg,webp', 'max:1024'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'locationMap.url' => 'Tautan peta harus berupa URL lengkap yang diawali http:// atau https://.',
         ];
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Accomodation;
 
+use App\Rules\GoogleMapsEmbedUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateAccomodationRequest extends FormRequest
@@ -24,7 +25,7 @@ final class UpdateAccomodationRequest extends FormRequest
             'minPrice' => ['required', 'numeric', 'min:0'],
             'maxPrice' => ['required', 'numeric', 'min:0'],
             'location' => ['required', 'string'],
-            'location_map' => ['nullable', 'string', 'max:512'],
+            'location_map' => ['nullable', 'string', 'max:512', new GoogleMapsEmbedUrl],
             'contacs' => ['required', 'string', 'max:255'],
             'siteUrl' => ['nullable', 'string', 'url', 'max:2048'],
             'facilities' => ['sometimes', 'nullable', 'array'],
