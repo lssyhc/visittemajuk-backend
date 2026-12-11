@@ -176,12 +176,19 @@ describe('Running the content seeders again', function () {
         FooterSocial::query()->delete();
         Destination::query()->where('slug', 'pantai-temajuk')->sole()
             ->update(['description' => 'Deskripsi dari admin.']);
+        $otherStamps = array_filter(
+            reseedContentUpdatedAt(),
+            fn (string $row): bool => ! str_starts_with($row, 'footer_socials.'),
+            ARRAY_FILTER_USE_KEY,
+        );
 
+        $this->travel(5)->minutes();
         $this->seed(DatabaseSeeder::class);
 
         expect(FooterSocial::query()->orderBy('order')->pluck('platform')->all())
             ->toBe(['instagram', 'facebook', 'tiktok'])
             ->and(reseedContentRowCounts())->toBe(RESEED_CONTENT_SEEDED_ROW_COUNTS)
+            ->and(reseedContentUpdatedAt())->toMatchArray($otherStamps)
             ->and(Destination::query()->where('slug', 'pantai-temajuk')->value('description'))
             ->toBe('Deskripsi dari admin.');
     });
