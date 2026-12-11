@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\SiteSetting;
+use Database\Seeders\Concerns\SeedsMissingKeys;
 use Illuminate\Database\Seeder;
 
 final class SiteSettingsSeeder extends Seeder
 {
+    use SeedsMissingKeys;
+
     public function run(): void
     {
         $defaults = [
@@ -78,11 +81,6 @@ final class SiteSettingsSeeder extends Seeder
             ],
         ];
 
-        foreach ($defaults as $row) {
-            SiteSetting::query()->updateOrCreate(
-                ['key' => $row['key']],
-                $row,
-            );
-        }
+        $this->createMissingKeys(SiteSetting::class, 'key', $defaults);
     }
 }

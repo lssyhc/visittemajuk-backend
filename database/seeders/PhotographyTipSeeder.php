@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\PhotographyTip;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class PhotographyTipSeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -17,12 +19,11 @@ final class PhotographyTipSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->tips() as $data) {
-            PhotographyTip::query()->updateOrCreate(
-                ['title' => $data['title']],
-                $data,
-            );
-        }
+        $this->seedWhenEmpty(PhotographyTip::class, function (): void {
+            foreach ($this->tips() as $data) {
+                PhotographyTip::query()->create($data);
+            }
+        });
     }
 
     /**

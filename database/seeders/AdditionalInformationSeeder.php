@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\AdditionalInformation;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class AdditionalInformationSeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -17,12 +19,11 @@ final class AdditionalInformationSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->entries() as $data) {
-            AdditionalInformation::query()->updateOrCreate(
-                ['title' => $data['title']],
-                $data,
-            );
-        }
+        $this->seedWhenEmpty(AdditionalInformation::class, function (): void {
+            foreach ($this->entries() as $data) {
+                AdditionalInformation::query()->create($data);
+            }
+        });
     }
 
     /**

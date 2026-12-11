@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\AdditionalCulinary;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class AdditionalCulinarySeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -17,12 +19,11 @@ final class AdditionalCulinarySeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->entries() as $data) {
-            AdditionalCulinary::query()->updateOrCreate(
-                ['title' => $data['title']],
-                $data,
-            );
-        }
+        $this->seedWhenEmpty(AdditionalCulinary::class, function (): void {
+            foreach ($this->entries() as $data) {
+                AdditionalCulinary::query()->create($data);
+            }
+        });
     }
 
     /**

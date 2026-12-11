@@ -6,39 +6,31 @@ namespace Database\Seeders;
 
 use App\Models\Destination;
 use App\Models\DestinationGallery;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Seeder;
 
 final class DestinationSeeder extends Seeder
 {
+    use SeedsEmptyTable;
+
     public function run(): void
     {
-        Destination::query()
-            ->whereIn('slug', [
-                'kampung-nelayan-temajuk',
-                'pasar-kecil-temajuk',
-            ])
-            ->delete();
+        $this->seedWhenEmpty(Destination::class, function (): void {
+            foreach ($this->destinations() as $data) {
+                $galleries = $data['galleries'] ?? [];
+                unset($data['galleries']);
 
-        foreach ($this->destinations() as $data) {
-            $galleries = $data['galleries'] ?? [];
-            unset($data['galleries']);
+                $destination = Destination::query()->create($data);
 
-            /** @var Destination $destination */
-            $destination = Destination::query()->updateOrCreate(
-                ['slug' => $data['slug']],
-                $data,
-            );
-
-            // Reset and re-seed galleries
-            DestinationGallery::query()->where('destination_id', $destination->id)->delete();
-            foreach ($galleries as $index => $imagePath) {
-                DestinationGallery::query()->create([
-                    'destination_id' => $destination->id,
-                    'image' => $imagePath,
-                    'sort_order' => $index + 1,
-                ]);
+                foreach ($galleries as $index => $imagePath) {
+                    DestinationGallery::query()->create([
+                        'destination_id' => $destination->id,
+                        'image' => $imagePath,
+                        'sort_order' => $index + 1,
+                    ]);
+                }
             }
-        }
+        });
     }
 
     /**

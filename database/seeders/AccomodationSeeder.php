@@ -6,35 +6,30 @@ namespace Database\Seeders;
 
 use App\Models\Accomodation;
 use App\Models\RoomType;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Seeder;
 
 final class AccomodationSeeder extends Seeder
 {
+    use SeedsEmptyTable;
+
     /**
      * Seed the accommodations along with their room types.
      */
     public function run(): void
     {
-        foreach ($this->accomodations() as $data) {
-            $roomTypes = $data['room_types'];
-            unset($data['room_types']);
+        $this->seedWhenEmpty(Accomodation::class, function (): void {
+            foreach ($this->accomodations() as $data) {
+                $roomTypes = $data['room_types'];
+                unset($data['room_types']);
 
-            /** @var Accomodation $accomodation */
-            $accomodation = Accomodation::query()->updateOrCreate(
-                ['slug' => $data['slug']],
-                $data,
-            );
+                $accomodation = Accomodation::query()->create($data);
 
-            foreach ($roomTypes as $roomType) {
-                RoomType::query()->updateOrCreate(
-                    [
-                        'accommodation_id' => $accomodation->id,
-                        'name' => $roomType['name'],
-                    ],
-                    $roomType + ['accommodation_id' => $accomodation->id],
-                );
+                foreach ($roomTypes as $roomType) {
+                    RoomType::query()->create($roomType + ['accommodation_id' => $accomodation->id]);
+                }
             }
-        }
+        });
     }
 
     /**
