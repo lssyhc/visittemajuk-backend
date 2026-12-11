@@ -41,16 +41,16 @@ final class AdditionalCulinaryController extends Controller
      */
     public function store(SaveAdditionalCulinaryRequest $request): JsonResponse
     {
-        $additonalCulinary = new AdditionalCulinary;
+        $additionalCulinary = new AdditionalCulinary;
         $this->saveWithPublicImage(
-            $additonalCulinary,
+            $additionalCulinary,
             $request->additionalCulinaryAttributes(),
             $request->validated('image'),
             self::IMAGE_DIRECTORY,
         );
 
         return $this->successResponse(
-            data: new AdditionalCulinaryResource($additonalCulinary),
+            data: new AdditionalCulinaryResource($additionalCulinary),
             message : 'Kuliner khas berhasil dibuat',
             status: Response::HTTP_CREATED,
         );
