@@ -56,7 +56,7 @@ function transportationIndexOrderItem(TestResponse $response, Transportation $tr
 
 beforeEach(function () {
     $this->withChildren = transportationIndexOrderParent('Bus Urutan', 'Mudah');
-    $this->empty = transportationIndexOrderParent('Perahu Kosong', 'Sulit');
+    $this->withoutChildren = transportationIndexOrderParent('Perahu Kosong', 'Sulit');
     $this->newest = transportationIndexOrderParent('Travel Terbaru', 'Mudah');
 
     // Insert in reverse so the higher order gets the lower id.
@@ -127,7 +127,7 @@ it('keeps the transportation list child columns and adds only order', function (
 });
 
 it('keeps empty transportation relations as empty arrays in the list', function () {
-    $item = transportationIndexOrderItem($this->getJson('/api/transportations')->assertOk(), $this->empty);
+    $item = transportationIndexOrderItem($this->getJson('/api/transportations')->assertOk(), $this->withoutChildren);
 
     expect($item['transportation_steps'])->toBe([])
         ->and($item['transportation_tips'])->toBe([]);
@@ -136,7 +136,7 @@ it('keeps empty transportation relations as empty arrays in the list', function 
 it('keeps the transportation list parent order, filters, and pagination metadata', function () {
     $this->getJson('/api/transportations')
         ->assertOk()
-        ->assertJsonPath('data.*.id', [$this->newest->id, $this->empty->id, $this->withChildren->id])
+        ->assertJsonPath('data.*.id', [$this->newest->id, $this->withoutChildren->id, $this->withChildren->id])
         ->assertJsonPath('meta.pagination', [
             'current_page' => 1,
             'per_page' => 9,
@@ -161,6 +161,8 @@ it('keeps the transportation list parent order, filters, and pagination metadata
 
     expect(transportationIndexOrderPairs($secondPage->json('data.0.transportation_steps')))
         ->toBe([[$this->earlierStep->id, 4], [$this->laterStep->id, 8]]);
+    expect(transportationIndexOrderPairs($secondPage->json('data.0.transportation_tips')))
+        ->toBe([[$this->earlierTip->id, 1], [$this->laterTip->id, 6]]);
 
     $this->getJson('/api/transportations?difficulty=Mudah')
         ->assertOk()
@@ -174,10 +176,12 @@ it('returns child order for transportation list search results', function () {
         ->assertJsonPath('data.*.id', [$this->withChildren->id])
         ->assertJsonPath('meta.pagination.total', 1);
 
+    expect(transportationIndexOrderPairs($response->json('data.0.transportation_steps')))
+        ->toBe([[$this->earlierStep->id, 4], [$this->laterStep->id, 8]]);
     expect(transportationIndexOrderPairs($response->json('data.0.transportation_tips')))
         ->toBe([[$this->earlierTip->id, 1], [$this->laterTip->id, 6]]);
 
     $this->getJson('/api/transportations?search='.rawurlencode('Deskripsi Perahu'))
         ->assertOk()
-        ->assertJsonPath('data.*.id', [$this->empty->id]);
+        ->assertJsonPath('data.*.id', [$this->withoutChildren->id]);
 });

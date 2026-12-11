@@ -60,7 +60,7 @@ function culinaryIndexOrderItem(TestResponse $response, Culinary $culinary): arr
 
 beforeEach(function () {
     $this->withChildren = culinaryIndexOrderParent('warung-urutan', 'Warung Urutan', 'Seafood');
-    $this->empty = culinaryIndexOrderParent('kedai-kosong', 'Kedai Kosong', 'Minuman');
+    $this->withoutChildren = culinaryIndexOrderParent('kedai-kosong', 'Kedai Kosong', 'Minuman');
     $this->newest = culinaryIndexOrderParent('kafe-terbaru', 'Kafe Terbaru', 'Seafood');
 
     // Insert in reverse so the higher order gets the lower id.
@@ -114,7 +114,7 @@ it('keeps the culinary list child columns and adds only order', function () {
 });
 
 it('keeps empty culinary relations as empty arrays in the list', function () {
-    $item = culinaryIndexOrderItem($this->getJson('/api/culinaries')->assertOk(), $this->empty);
+    $item = culinaryIndexOrderItem($this->getJson('/api/culinaries')->assertOk(), $this->withoutChildren);
 
     expect($item['specialties'])->toBe([])
         ->and($item['culinary_galleries'])->toBe([]);
@@ -123,7 +123,7 @@ it('keeps empty culinary relations as empty arrays in the list', function () {
 it('keeps the culinary list parent order, filters, and pagination metadata', function () {
     $this->getJson('/api/culinaries')
         ->assertOk()
-        ->assertJsonPath('data.*.id', [$this->newest->id, $this->empty->id, $this->withChildren->id])
+        ->assertJsonPath('data.*.id', [$this->newest->id, $this->withoutChildren->id, $this->withChildren->id])
         ->assertJsonPath('meta.pagination', [
             'current_page' => 1,
             'per_page' => 9,
@@ -148,6 +148,8 @@ it('keeps the culinary list parent order, filters, and pagination metadata', fun
 
     expect(culinaryIndexOrderPairs($secondPage->json('data.0.specialties')))
         ->toBe([[$this->earlierSpecialty->id, 3], [$this->laterSpecialty->id, 7]]);
+    expect(culinaryIndexOrderPairs($secondPage->json('data.0.culinary_galleries')))
+        ->toBe([[$this->earlierGallery->id, 2], [$this->laterGallery->id, 9]]);
 
     $this->getJson('/api/culinaries?category=Seafood')
         ->assertOk()
@@ -161,10 +163,12 @@ it('returns child order for culinary list search results', function () {
         ->assertJsonPath('data.*.id', [$this->withChildren->id])
         ->assertJsonPath('meta.pagination.total', 1);
 
+    expect(culinaryIndexOrderPairs($response->json('data.0.specialties')))
+        ->toBe([[$this->earlierSpecialty->id, 3], [$this->laterSpecialty->id, 7]]);
     expect(culinaryIndexOrderPairs($response->json('data.0.culinary_galleries')))
         ->toBe([[$this->earlierGallery->id, 2], [$this->laterGallery->id, 9]]);
 
     $this->getJson('/api/culinaries?search='.rawurlencode('Deskripsi Kedai'))
         ->assertOk()
-        ->assertJsonPath('data.*.id', [$this->empty->id]);
+        ->assertJsonPath('data.*.id', [$this->withoutChildren->id]);
 });
