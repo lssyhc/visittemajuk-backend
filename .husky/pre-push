@@ -1,8 +1,7 @@
 #!/usr/bin/env sh
 
 run_host() {
-    composer quality
-    npm run format:check
+    composer quality && npm run format:check
 }
 
 if [ -f /.dockerenv ] || [ "${CI:-}" = "true" ]; then
