@@ -14,8 +14,12 @@ final class SaveAccomodationRequest extends FormRequest
         messages as private imageUploadMessages;
     }
 
-    // Prices are stored in unsigned INT columns.
+    // Accomodation prices are stored in unsigned INT columns. Room type prices use the same
+    // range, which fits their DECIMAL(12,2) column.
     private const array PRICE_RULES = ['required', 'integer', 'min:0', 'max:4294967295'];
+
+    // Room type capacity is stored in a signed INT column.
+    private const array CAPACITY_RULES = ['required', 'integer', 'min:1', 'max:2147483647'];
 
     public function authorize(): bool
     {
@@ -44,8 +48,8 @@ final class SaveAccomodationRequest extends FormRequest
             'roomTypes' => ['present', 'array'],
             'roomTypes.*.name' => ['required', 'string', 'max:255'],
             'roomTypes.*.description' => ['required', 'string'],
-            'roomTypes.*.capacity' => ['required', 'integer', 'min:1'],
-            'roomTypes.*.price' => ['required', 'numeric', 'min:0'],
+            'roomTypes.*.capacity' => self::CAPACITY_RULES,
+            'roomTypes.*.price' => self::PRICE_RULES,
         ];
     }
 
@@ -62,7 +66,7 @@ final class SaveAccomodationRequest extends FormRequest
             'roomTypes.*.name.required' => 'Nama tipe kamar wajib diisi.',
             'roomTypes.*.description.required' => 'Deskripsi tipe kamar wajib diisi.',
             'roomTypes.*.capacity.integer' => 'Kapasitas tipe kamar harus berupa angka bulat.',
-            'roomTypes.*.price.numeric' => 'Harga tipe kamar harus berupa angka.',
+            'roomTypes.*.price.integer' => 'Harga tipe kamar harus berupa angka bulat.',
         ];
     }
 
@@ -101,7 +105,7 @@ final class SaveAccomodationRequest extends FormRequest
     }
 
     /**
-     * @return list<array{name: string, description: string, capacity: int, price: float}>
+     * @return list<array{name: string, description: string, capacity: int, price: int}>
      */
     public function roomTypeAttributes(): array
     {
@@ -112,7 +116,7 @@ final class SaveAccomodationRequest extends FormRequest
                 'name' => (string) $rt['name'],
                 'description' => (string) $rt['description'],
                 'capacity' => (int) $rt['capacity'],
-                'price' => (float) $rt['price'],
+                'price' => (int) $rt['price'],
             ],
             $validated['roomTypes'],
         ));

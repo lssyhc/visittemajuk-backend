@@ -121,7 +121,7 @@ final class AccomodationController extends Controller
     /**
      * Sync room types: delete removed entries and upsert the rest.
      *
-     * @param  list<array{name: string, description: string, capacity: int, price: float}>  $roomTypes
+     * @param  list<array{name: string, description: string, capacity: int, price: int}>  $roomTypes
      */
     private function syncRoomTypes(Accomodation $accomodation, array $roomTypes): void
     {
