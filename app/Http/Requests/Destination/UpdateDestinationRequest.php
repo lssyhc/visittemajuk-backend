@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Destination;
 
+use App\Http\Validation\HasImageUploadMessage;
+use App\Http\Validation\ImageUploadMessage;
 use App\Models\Destination;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -12,6 +14,10 @@ use LogicException;
 
 final class UpdateDestinationRequest extends FormRequest
 {
+    use HasImageUploadMessage {
+        messages as private imageUploadMessages;
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -48,7 +54,8 @@ final class UpdateDestinationRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
+        return $this->imageUploadMessages() + [
+            'gallery.*.uploaded' => ImageUploadMessage::failed('Gambar galeri'),
             'locationMap.url' => 'Tautan peta harus berupa URL lengkap yang diawali http:// atau https://.',
             'removed_gallery_ids.*.exists' => 'Gambar galeri yang dipilih tidak ditemukan pada destinasi ini.',
         ];

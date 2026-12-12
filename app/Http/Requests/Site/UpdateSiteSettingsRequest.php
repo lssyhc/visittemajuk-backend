@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Site;
 
+use App\Http\Validation\ImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateSiteSettingsRequest extends FormRequest
@@ -64,6 +65,15 @@ final class UpdateSiteSettingsRequest extends FormRequest
             'footer.contact.address' => ['sometimes', 'nullable', 'string', 'max:512'],
             'footer.contact.phone' => ['sometimes', 'nullable', 'string', 'max:64'],
             'footer.contact.email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'home.hero.image.uploaded' => ImageUploadMessage::failed('Gambar hero'),
+            'home.intro.image.uploaded' => ImageUploadMessage::failed('Gambar pendukung'),
+            'home.transport_cta.image.uploaded' => ImageUploadMessage::failed('Gambar call to action'),
         ];
     }
 }

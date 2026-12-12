@@ -9,7 +9,7 @@ trait HasImageUploadMessage
     public function messages(): array
     {
         return [
-            'image.uploaded' => 'Gambar gagal diunggah. Ukuran maksimal 1 MB.',
+            'image.uploaded' => ImageUploadMessage::failed('Gambar'),
         ];
     }
 }

@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Destination;
 
+use App\Http\Validation\HasImageUploadMessage;
+use App\Http\Validation\ImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 
 final class CreateDestinationRequest extends FormRequest
 {
+    use HasImageUploadMessage {
+        messages as private imageUploadMessages;
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -39,7 +45,8 @@ final class CreateDestinationRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
+        return $this->imageUploadMessages() + [
+            'gallery.*.uploaded' => ImageUploadMessage::failed('Gambar galeri'),
             'locationMap.url' => 'Tautan peta harus berupa URL lengkap yang diawali http:// atau https://.',
         ];
     }

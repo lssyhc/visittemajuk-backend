@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Accomodation;
 
+use App\Http\Validation\HasImageUploadMessage;
 use App\Rules\GoogleMapsEmbedUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateAccomodationRequest extends FormRequest
 {
+    use HasImageUploadMessage {
+        messages as private imageUploadMessages;
+    }
+
     // Prices are stored in unsigned INT columns.
     private const array PRICE_RULES = ['required', 'integer', 'min:0', 'max:4294967295'];
 
@@ -46,7 +51,7 @@ final class UpdateAccomodationRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
+        return $this->imageUploadMessages() + [
             'category.in' => 'Kategori harus salah satu dari: resort, wisma, bungalow, homestay, villa.',
             'siteUrl.url' => 'URL website harus berupa URL yang valid.',
             'maxPrice.gte' => 'Harga maksimum tidak boleh lebih kecil dari harga minimum.',
