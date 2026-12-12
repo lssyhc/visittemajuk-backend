@@ -191,36 +191,48 @@ describe('PUT /api/admin/site/settings', function () {
     ]);
 });
 
+function uploadLimitAccomodationPayload(): array
+{
+    return [
+        'title' => 'Resort Baru',
+        'description' => 'Deskripsi singkat.',
+        'fullDescription' => 'Deskripsi lengkap.',
+        'category' => 'resort',
+        'minPrice' => 100000,
+        'maxPrice' => 250000,
+        'location' => 'Desa Temajuk',
+        'contacs' => '08123456789',
+        'roomTypes' => [
+            ['name' => 'Standard', 'description' => 'Kamar standar', 'capacity' => 2, 'price' => 100000],
+        ],
+    ];
+}
+
+function uploadLimitAccomodation(): Accomodation
+{
+    Storage::disk('public')->put('accomodations/existing.jpg', 'old');
+
+    return Accomodation::query()->create([
+        'slug' => 'resort-test',
+        'title' => 'Resort Test',
+        'description' => 'Desc.',
+        'full_description' => 'Full desc.',
+        'image' => 'accomodations/existing.jpg',
+        'category' => 'resort',
+        'min_price' => 100000,
+        'max_price' => 250000,
+        'location' => 'Desa Temajuk',
+        'contacs' => '08123456789',
+        'facilities' => [],
+    ]);
+}
+
 describe('POST /api/admin/accomodations/{slug} (update)', function () {
     it('shows the upload limit when the image fails to upload', function () {
-        Storage::disk('public')->put('accomodations/existing.jpg', 'old');
-        $accomodation = Accomodation::query()->create([
-            'slug' => 'resort-test',
-            'title' => 'Resort Test',
-            'description' => 'Desc.',
-            'full_description' => 'Full desc.',
-            'image' => 'accomodations/existing.jpg',
-            'category' => 'resort',
-            'min_price' => 100000,
-            'max_price' => 250000,
-            'location' => 'Desa Temajuk',
-            'contacs' => '08123456789',
-            'facilities' => [],
-        ]);
+        $accomodation = uploadLimitAccomodation();
         $before = $accomodation->fresh()->getAttributes();
 
-        $this->post('/api/admin/accomodations/resort-test', [
-            'title' => 'Resort Baru',
-            'description' => 'Deskripsi singkat.',
-            'fullDescription' => 'Deskripsi lengkap.',
-            'category' => 'resort',
-            'minPrice' => 100000,
-            'maxPrice' => 250000,
-            'location' => 'Desa Temajuk',
-            'contacs' => '08123456789',
-            'roomTypes' => [
-                ['name' => 'Standard', 'description' => 'Kamar standar', 'capacity' => 2, 'price' => 100000],
-            ],
+        $this->post('/api/admin/accomodations/resort-test', uploadLimitAccomodationPayload() + [
             'image' => failedImageUpload(),
         ])
             ->assertUnprocessable()
@@ -229,5 +241,24 @@ describe('POST /api/admin/accomodations/{slug} (update)', function () {
         expect($accomodation->fresh()->getAttributes())->toBe($before);
         $this->assertDatabaseCount('room_types', 0);
         expect(Storage::disk('public')->allFiles())->toBe(['accomodations/existing.jpg']);
+    });
+
+    it('keeps the custom category, URL, price, and room type messages', function () {
+        uploadLimitAccomodation();
+
+        $response = $this->post('/api/admin/accomodations/resort-test', [
+            'category' => 'hotel',
+            'siteUrl' => 'bukan-url',
+            'minPrice' => 250000,
+            'maxPrice' => 100000,
+            'roomTypes' => [['name' => '', 'description' => 'Kamar standar', 'capacity' => 2, 'price' => 100000]],
+        ] + uploadLimitAccomodationPayload())->assertUnprocessable();
+
+        $errors = $response->json('errors');
+
+        expect($errors['category'][0])->toBe('Kategori harus salah satu dari: resort, wisma, bungalow, homestay, villa.')
+            ->and($errors['siteUrl'][0])->toBe('URL website harus berupa URL yang valid.')
+            ->and($errors['maxPrice'][0])->toBe('Harga maksimum tidak boleh lebih kecil dari harga minimum.')
+            ->and($errors['roomTypes.0.name'][0])->toBe('Nama tipe kamar wajib diisi.');
     });
 });
