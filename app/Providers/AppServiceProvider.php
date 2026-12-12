@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -80,8 +81,12 @@ final class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // Only saved reviews count, so failed validation never locks a visitor out. The hit lands after
+        // the response, so truly parallel valid posts can pass 3; throttle:api still caps them at 60/min.
         RateLimiter::for('reviews', function (Request $request): Limit {
-            return Limit::perMinute(3)->by($request->ip());
+            return Limit::perMinute(3)
+                ->by($request->ip())
+                ->after(static fn (Response $response): bool => $response->isSuccessful());
         });
     }
 }
