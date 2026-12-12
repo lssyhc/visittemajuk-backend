@@ -6,6 +6,7 @@ namespace App\Http\Requests\Transportation;
 
 use App\Http\Validation\HasImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class SaveTransportationRequest extends FormRequest
 {
@@ -19,12 +20,12 @@ final class SaveTransportationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string'],
+            'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:255'],
             'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'estimated_time' => ['required', 'string', 'max:255'],
             'estimated_cost' => ['required', 'string', 'max:255'],
-            'difficulty' => ['required', 'string'],
+            'difficulty' => ['required', 'string', 'max:255', Rule::in(['Mudah', 'Sedang', 'Sulit'])],
         ];
     }
 

@@ -21,12 +21,12 @@ final class UpdatePhotoSpotRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['required', 'string'],
-            'full_description' => ['required', 'string'],
+            'description' => ['required', 'string', 'max:255'],
+            'full_description' => ['required', 'string', 'max:896'],
             'image' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'category' => ['required', 'string', 'max:255'],
             'bestHour' => ['required', 'string', 'max:255'],
-            'location' => ['required', 'string'],
+            'location' => ['required', 'string', 'max:255'],
             'location_map' => ['nullable', 'string', 'max:512', new GoogleMapsEmbedUrl],
             'tips' => ['sometimes', 'array'],
             'tips.*' => ['required', 'string'],

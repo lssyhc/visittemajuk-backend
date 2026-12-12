@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\AdditionalInformation;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class SaveAdditionalInformationRequest extends FormRequest
 {
@@ -17,8 +18,8 @@ final class SaveAdditionalInformationRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:255'],
-            'type' => ['required', 'string'],
-            'description' => ['required', 'string', 'max:255'],
+            'type' => ['required', 'string', Rule::in(['paragraph', 'list'])],
+            'description' => ['required', 'string', 'max:512'],
         ];
     }
 

@@ -14,6 +14,9 @@ final class SaveAccomodationRequest extends FormRequest
         messages as private imageUploadMessages;
     }
 
+    // Prices are stored in unsigned INT columns.
+    private const array PRICE_RULES = ['required', 'integer', 'min:0', 'max:4294967295'];
+
     public function authorize(): bool
     {
         return true;
@@ -27,12 +30,15 @@ final class SaveAccomodationRequest extends FormRequest
             'fullDescription' => ['required', 'string'],
             'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'category' => ['required', 'string', 'in:resort,wisma,bungalow,homestay,villa'],
-            'minPrice' => ['required', 'numeric', 'min:0'],
-            'maxPrice' => ['required', 'numeric', 'min:0'],
+            'minPrice' => self::PRICE_RULES,
+            // Comparing against a missing or non-numeric minimum would only repeat the minPrice error.
+            'maxPrice' => is_numeric($this->input('minPrice'))
+                ? [...self::PRICE_RULES, 'gte:minPrice']
+                : self::PRICE_RULES,
             'location' => ['required', 'string'],
             'location_map' => ['nullable', 'string', 'max:512', new GoogleMapsEmbedUrl],
             'contacs' => ['required', 'string', 'max:255'],
-            'siteUrl' => ['nullable', 'string', 'url', 'max:2048'],
+            'siteUrl' => ['nullable', 'string', 'url', 'max:255'],
             'facilities' => ['sometimes', 'nullable', 'array'],
             'facilities.*' => ['required', 'string', 'max:255'],
             'roomTypes' => ['present', 'array'],
@@ -50,6 +56,7 @@ final class SaveAccomodationRequest extends FormRequest
             'image.max' => 'Ukuran gambar tidak boleh lebih dari 1 MB.',
             'category.in' => 'Kategori harus salah satu dari: resort, wisma, bungalow, homestay, villa.',
             'siteUrl.url' => 'URL website harus berupa URL yang valid.',
+            'maxPrice.gte' => 'Harga maksimum tidak boleh lebih kecil dari harga minimum.',
             'facilities.*.string' => 'Fasilitas harus berupa string.',
             'roomTypes.present' => 'Tipe kamar wajib disediakan.',
             'roomTypes.*.name.required' => 'Nama tipe kamar wajib diisi.',
