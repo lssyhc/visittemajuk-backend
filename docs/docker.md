@@ -22,6 +22,7 @@ The Dockerfile and Compose runtime images are pinned to reviewed `linux/amd64` d
 - Docker Engine 24+
 - Docker Compose v2 (`docker compose`, no dash)
 - Ports 3307 (MySQL) and 8000 (Laravel) free on the host. Change the mappings in `docker-compose.yml` if they collide.
+- `flock` (util-linux) or `perl` on the host, for `composer quality:docker:locked` and `composer test:docker`. Stock macOS has no `flock`, so the scripts lock through its bundled `perl`. If neither is installed, the scripts stop before calling Docker; install `flock` (`brew install flock` on macOS) and retry.
 
 ## Services
 
@@ -103,7 +104,7 @@ The entrypoint (`docker/entrypoint.sh`) takes care of:
 3. Running `key:generate` if `APP_KEY` is empty; required setup failures stop the container.
 4. Creating the `public/storage` symlink via `storage:link`; required setup failures stop the container.
 
-`composer test:docker` is the supported local Docker test command. It serializes access to the shared `visittemajuk_test` schema so Laravel's `RefreshDatabase` hooks cannot race each other. It does not remove the persistent `db-data` volume. Run `docker compose down -v` only when you intentionally want to reset local database state. CI intentionally runs the native MySQL path instead; Docker Compose is local-only.
+`composer test:docker` is the supported local Docker test command. It serializes access to the shared `visittemajuk_test` schema so Laravel's `RefreshDatabase` hooks cannot race each other. It shares one lock with `composer quality:docker:locked`, taken with `flock` when available and with `perl` otherwise, on `${TMPDIR:-/tmp}/visittemajuk-docker-tests.lock`. A second run started while one holds the lock exits with "another ... run is already active". The running `docker compose run` process holds the lock and the kernel releases it when that run ends, even if it is killed, so there is no lock file to delete by hand. It does not remove the persistent `db-data` volume. Run `docker compose down -v` only when you intentionally want to reset local database state. CI intentionally runs the native MySQL path instead; Docker Compose is local-only.
 
 ## Running the quality gate inside the container
 
