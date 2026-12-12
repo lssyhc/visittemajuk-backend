@@ -12,7 +12,7 @@ Code stays in controllers, form requests, resources, models, policies, migration
 - MySQL 8.0+ (or a compatible fork)
 - Git 2.30+ (https://git-scm.com/downloads)
 - Docker 24+ and Compose v2 (optional, for the containerised toolchain — see `docs/docker.md`)
-- `flock` (util-linux) or `perl`, for the Docker scripts behind `composer quality:docker:locked` and `composer test:docker`. They lock the shared test schema with whichever one is on `PATH`. Stock macOS has no `flock`, so the scripts use its bundled `perl`; if neither is installed, install `flock` (`brew install flock` on macOS).
+- `flock` (util-linux) or `perl`, for the Docker scripts behind `composer quality:docker:locked`, `composer test:docker`, and the pre-push hook when Docker is running. They lock the shared test schema with whichever one is on `PATH`. Stock macOS has no `flock`, so the scripts use its bundled `perl`; if neither is installed, install `flock` (`brew install flock` on macOS).
 
 Laravel 13 needs PHP 8.3 minimum. The lock file is pinned to 8.3 via `config.platform.php`, so `composer install` won't pull in packages that need newer PHP.
 
