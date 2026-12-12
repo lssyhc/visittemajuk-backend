@@ -10,4 +10,10 @@ if ! flock -n 9; then
     exit 1
 fi
 
-exec docker compose run --rm tools composer test "$@"
+# Compose decides on a TTY from stdout alone, but git hooks pipe stdin, so
+# drop the TTY unless both ends are a terminal.
+if [[ -t 0 && -t 1 ]]; then
+    exec docker compose run --rm tools composer test "$@"
+fi
+
+exec docker compose run --rm -T tools composer test "$@"

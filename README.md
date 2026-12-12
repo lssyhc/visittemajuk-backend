@@ -279,7 +279,7 @@ Husky hooks are installed by `npm install` (via the `prepare` script):
 
 - `pre-commit`: runs lint-staged — Pint for `*.php`, Prettier for `*.json`, `*.md`, `*.js`, `scripts/**/*.mjs`, and `.github/**/*.{yml,yaml,md}`.
 - `commit-msg`: validates Conventional Commit messages.
-- `pre-push`: uses native `composer quality` plus `npm run format:check` on the host and in CI. When Docker is available locally, it starts or reuses the `db` service and runs `composer quality:docker:locked`, which invokes `composer quality:docker` inside `tools` with the shared-schema lock; this includes the serialized `composer test:docker` path and Prettier.
+- `pre-push`: inside a container or in CI (`CI=true`), runs native `composer quality` plus `npm run format:check`. Otherwise, when the `docker` command exists and `docker info` succeeds, it runs `bash scripts/run-docker-quality.sh` directly, without a host Composer. That script runs `composer quality:docker` in a one-off `tools` container with the shared-schema lock (Compose starts `db` through `depends_on`), so it covers the serialized tests and Prettier. Without a reachable Docker daemon it falls back to the native host checks. A failing check blocks the push.
 
 See `docs/git-workflow.md` for the full branching model, commit format, and PR checklist.
 

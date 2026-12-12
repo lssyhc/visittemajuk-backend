@@ -45,7 +45,7 @@ We stop at level 5. Higher levels bring stricter typing, but they also bring mor
 
 ## Working with PHPStan
 
-1. **Keep it in `pre-push` and CI.** The pre-push hook runs PHPStan through native `composer quality` on the host/CI path and through the host wrapper `composer quality:docker:locked` when Docker is available locally; that wrapper invokes `composer quality:docker` inside `tools`. `.github/workflows/ci.yml` runs the native quality job on every push to `dev` and on every pull request into `dev`.
+1. **Keep it in `pre-push` and CI.** The pre-push hook runs PHPStan through native `composer quality` inside a container, in CI, or on a host without a reachable Docker daemon. When the Docker daemon is reachable, the hook runs `scripts/run-docker-quality.sh` directly, which invokes `composer quality:docker` in a one-off `tools` container, so the host needs no PHP or Composer. `.github/workflows/ci.yml` runs the native quality job on every push to `dev` and on every pull request into `dev`.
 2. **Baseline is a safety net, not a solution.** Use `phpstan-baseline.neon` only when lowering the level and you need to keep PRs green. Every baseline entry should have a follow-up ticket.
 3. **Avoid `@phpstan-` annotations unless you really need them.** Generic PHPDoc is easier to read than tool-specific tags.
 4. **Use Larastan generics for Eloquent collections.** `Collection<int, User>` lets PHPStan follow model types properly.

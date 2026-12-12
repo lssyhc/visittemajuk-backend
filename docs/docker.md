@@ -30,12 +30,16 @@ The Dockerfile and Compose runtime images are pinned to reviewed `linux/amd64` d
 | Service | What it does                                                                                                                                         | Base image                                                         |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `app`   | Runs `php artisan serve` on port 8000 and exposes an app TCP healthcheck.                                                                            | Pinned PHP 8.3 CLI image with pinned Composer 2 and Node 24 layers |
-| `queue` | Runs `php artisan queue:listen` after `db` and healthy `app`; it stays idle until the app dispatches jobs.                                           | Same as `app`                                                      |
-| `tools` | Ad-hoc runner for PHP quality checks, `composer test:docker`, and Prettier. On start it migrates the testing database, then drops into a bash shell. | Same as `app`                                                      |
+| `queue` | Runs `php artisan queue:listen` after `db` and healthy `app`; it stays idle until the app dispatches jobs.                                           | Same image as `app`                                                |
+| `tools` | Ad-hoc runner for PHP quality checks, `composer test:docker`, and Prettier. On start it migrates the testing database, then drops into a bash shell. | Same image as `app`                                                |
 | `node`  | Standalone Node container for assets and scripts. On start it runs `npm install`, then drops into a bash shell.                                      | Pinned Node 24 Bookworm slim image                                 |
 | `db`    | MySQL 8.4 with `visittemajuk` and `visittemajuk_test` databases.                                                                                     | Pinned MySQL 8.4 image                                             |
 
 Port mappings, environment variables, and volumes are in [`docker-compose.yml`](../docker-compose.yml).
+
+`app`, `queue`, and `tools` share one build definition (the `x-app-image` anchor) and the local tag `visittemajuk/app:local` with `pull_policy: never`. Compose never pulls that tag from a registry. `docker compose up` or `docker compose run` builds it from the `Dockerfile` when the tag is missing and reuses it as-is when it exists, so an outdated image is only replaced by an explicit `docker compose build`.
+
+All three services bind-mount the repo at `/workspace` and put an anonymous volume on `/workspace/vendor`, so they load the Composer dependencies installed in the image, not a host `vendor/` directory. A checkout without `composer install` on the host still runs. `tools` also keeps `node_modules` from the image the same way.
 
 ## First build
 
@@ -43,7 +47,7 @@ Port mappings, environment variables, and volumes are in [`docker-compose.yml`](
 docker compose build
 ```
 
-Builds the `visittemajuk/app:local` image from the `Dockerfile`. Composer and Node are pulled in as separate base images via `COPY --from=`, so the final image stays small.
+Builds the `visittemajuk/app:local` image from the `Dockerfile`. This step is optional on a fresh checkout: the first `docker compose up` or `composer quality:docker:locked` builds the missing image on its own. Composer and Node are pulled in as separate base images via `COPY --from=`, so the final image stays small.
 
 The `composer-cache` and `npm-cache` named volumes attach at runtime, not at build time. They speed up package installs across container restarts and `docker compose up` cycles, but every `docker compose build` re-downloads dependencies. Layer cache still helps when only source files change: the lockfiles (`composer.json`, `composer.lock`, `package.json`, `package-lock.json`) are copied in their own layer before `COPY . .`, so a no-lockfile change keeps the install layer cached.
 
@@ -107,6 +111,9 @@ The entrypoint (`docker/entrypoint.sh`) takes care of:
 # All PHP and Docker-local checks from the host (serialized)
 composer quality:docker:locked
 
+# The same gate on a host without PHP or Composer
+bash scripts/run-docker-quality.sh
+
 # Inside an already-running tools container
 # composer quality:docker
 
@@ -140,8 +147,8 @@ Once the stack is up, you edit files on the host either way. The `app` and `node
 ## Daily workflow with Docker
 
 1. `git pull --rebase` on the host.
-2. `docker compose build` only when `Dockerfile`, `composer.json`, or `package.json` changed. The bind mount covers source files; `package.json` changes also need a `docker compose restart node` (or rerun `npm install` inside it) for the `node` container to pick up the new deps, since `npm install` only runs once at container start.
-3. `docker compose up -d` to start the stack.
+2. `docker compose build` when `Dockerfile`, `composer.json`, `composer.lock`, `package.json`, or `package-lock.json` changed. Compose does not rebuild an existing image by itself, and the bind mount only covers source files. `package.json` changes also need a `docker compose restart node` (or rerun `npm install` inside it) for the `node` container to pick up the new deps, since `npm install` only runs once at container start.
+3. `docker compose up -d` to start the stack. Right after a rebuild, use `docker compose up -d -V` (`--renew-anon-volumes`) instead: plain `up` keeps the anonymous `vendor` volume from the old container, so `app` and `queue` would keep the old dependencies. One-off `docker compose run` containers, including the quality gate, always start with fresh anonymous volumes.
 4. Edit files on the host. The `app` and `node` containers read through the bind mount `./:/workspace`.
 5. Run `composer quality:docker:locked` for the full Docker-local quality gate from the host. The first time `tools` starts on a fresh database, it runs `php artisan migrate --env=testing --force` automatically.
 6. `docker compose down` when you're done.

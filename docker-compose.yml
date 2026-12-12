@@ -4,18 +4,26 @@
 
 name: visittemajuk-backend
 
+# app, queue, and tools share one locally built image. pull_policy: never stops
+# Compose from pulling the tag; it builds from the Dockerfile only when the tag
+# is missing and never rebuilds an existing image on up or run.
+x-app-image: &app-image
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: visittemajuk/app:local
+  pull_policy: never
+
 services:
   # php artisan serve on :8000
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: visittemajuk/app:local
+    <<: *app-image
     container_name: visittemajuk-app
     working_dir: /workspace
     volumes:
       - ./:/workspace
       - composer-cache:/tmp/composer
+      - /workspace/vendor
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
@@ -47,12 +55,13 @@ services:
 
   # Laravel queue worker.
   queue:
-    image: visittemajuk/app:local
+    <<: *app-image
     container_name: visittemajuk-queue
     working_dir: /workspace
     volumes:
       - ./:/workspace
       - composer-cache:/tmp/composer
+      - /workspace/vendor
     environment:
       APP_ENV: local
       DB_CONNECTION: mysql
@@ -73,7 +82,7 @@ services:
   # Ad-hoc runner for PHP quality checks, serialized Pest, and Prettier.
   # From the host: composer quality:docker:locked
   tools:
-    image: visittemajuk/app:local
+    <<: *app-image
     container_name: visittemajuk-tools
     working_dir: /workspace
     volumes:
