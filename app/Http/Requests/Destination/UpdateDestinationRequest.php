@@ -4,11 +4,20 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Destination;
 
+use App\Http\Validation\HasImageUploadMessage;
+use App\Http\Validation\ImageUploadMessage;
+use App\Models\Destination;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
+use LogicException;
 
 final class UpdateDestinationRequest extends FormRequest
 {
+    use HasImageUploadMessage {
+        messages as private imageUploadMessages;
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -24,18 +33,31 @@ final class UpdateDestinationRequest extends FormRequest
             'category' => ['required', 'string', 'max:255'],
             'price' => ['required', 'string', 'max:255'],
             'location' => ['required', 'string'],
-            'locationMap' => ['nullable', 'string', 'max:512'],
+            'locationMap' => ['nullable', 'string', 'max:512', 'url:http,https'],
             'openHours' => ['required', 'string', 'max:255'],
-            'facilities' => ['present', 'array'],
+            'facilities' => ['sometimes', 'nullable', 'array'],
             'facilities.*' => ['required', 'string', 'max:255'],
-            'activities' => ['present', 'array'],
+            'activities' => ['sometimes', 'nullable', 'array'],
             'activities.*' => ['required', 'string', 'max:255'],
-            'tips' => ['present', 'array'],
+            'tips' => ['sometimes', 'nullable', 'array'],
             'tips.*' => ['required', 'string', 'max:512'],
             'gallery' => ['sometimes', 'array'],
             'gallery.*' => ['image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'removed_gallery_ids' => ['sometimes', 'array'],
-            'removed_gallery_ids.*' => ['integer', 'exists:destination_galleries,id'],
+            'removed_gallery_ids.*' => [
+                'integer',
+                Rule::exists('destination_galleries', 'id')
+                    ->where('destination_id', $this->routeDestination()->id),
+            ],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return $this->imageUploadMessages() + [
+            'gallery.*.uploaded' => ImageUploadMessage::failed('Gambar galeri'),
+            'locationMap.url' => 'Tautan peta harus berupa URL lengkap yang diawali http:// atau https://.',
+            'removed_gallery_ids.*.exists' => 'Gambar galeri yang dipilih tidak ditemukan pada destinasi ini.',
         ];
     }
 
@@ -67,9 +89,9 @@ final class UpdateDestinationRequest extends FormRequest
             'location' => (string) $validated['location'],
             'location_map' => isset($validated['locationMap']) ? (string) $validated['locationMap'] : null,
             'open_hours' => (string) $validated['openHours'],
-            'facilities' => array_values($validated['facilities']),
-            'activities' => array_values($validated['activities']),
-            'tips' => array_values($validated['tips']),
+            'facilities' => array_values($validated['facilities'] ?? []),
+            'activities' => array_values($validated['activities'] ?? []),
+            'tips' => array_values($validated['tips'] ?? []),
         ];
     }
 
@@ -87,5 +109,16 @@ final class UpdateDestinationRequest extends FormRequest
     public function removedGalleryIds(): array
     {
         return array_map('intval', $this->validated('removed_gallery_ids') ?? []);
+    }
+
+    private function routeDestination(): Destination
+    {
+        $destination = $this->route('destination');
+
+        if (! $destination instanceof Destination) {
+            throw new LogicException('Destinasi pada rute tidak valid.');
+        }
+
+        return $destination;
     }
 }

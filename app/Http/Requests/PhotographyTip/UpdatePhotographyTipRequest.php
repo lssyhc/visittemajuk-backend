@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\PhotographyTip;
 
+use App\Http\Validation\HasImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdatePhotographyTipRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;
@@ -28,6 +31,12 @@ final class UpdatePhotographyTipRequest extends FormRequest
      */
     public function tipAttributes(): array
     {
-        return $this->validated();
+        $validated = $this->validated();
+
+        if (array_key_exists('order', $validated)) {
+            $validated['order'] = $validated['order'] === null ? 0 : (int) $validated['order'];
+        }
+
+        return $validated;
     }
 }

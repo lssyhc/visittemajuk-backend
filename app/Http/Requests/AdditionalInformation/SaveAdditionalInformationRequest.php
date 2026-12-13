@@ -17,8 +17,8 @@ final class SaveAdditionalInformationRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:255'],
-            'type' => ['required', 'string'],
-            'description' => ['required', 'string', 'max:255'],
+            'type' => ['required', 'string', 'in:paragraph,list'],
+            'description' => ['required', 'string', 'max:512'],
         ];
     }
 

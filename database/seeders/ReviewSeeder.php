@@ -6,11 +6,13 @@ namespace Database\Seeders;
 
 use App\Models\Destination;
 use App\Models\Review;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class ReviewSeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -18,28 +20,24 @@ final class ReviewSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->reviews() as $data) {
-            $destination = Destination::query()
-                ->where('slug', $data['destination_slug'])
-                ->first();
+        $this->seedWhenEmpty(Review::class, function (): void {
+            foreach ($this->reviews() as $data) {
+                $destination = Destination::query()
+                    ->where('slug', $data['destination_slug'])
+                    ->first();
 
-            if (! $destination) {
-                continue;
-            }
+                if (! $destination) {
+                    continue;
+                }
 
-            Review::query()->updateOrCreate(
-                [
-                    'destination_id' => $destination->id,
-                    'name' => $data['name'],
-                ],
-                [
+                Review::query()->create([
                     'destination_id' => $destination->id,
                     'name' => $data['name'],
                     'text' => $data['text'],
                     'rating' => $data['rating'],
-                ],
-            );
-        }
+                ]);
+            }
+        });
     }
 
     /**

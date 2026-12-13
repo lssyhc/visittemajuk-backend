@@ -7,11 +7,13 @@ namespace Database\Seeders;
 use App\Models\Culinary;
 use App\Models\CulinaryGalleries;
 use App\Models\Specialty;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class CulinarySeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -19,37 +21,23 @@ final class CulinarySeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->culinaries() as $data) {
-            $specialties = $data['specialties'] ?? [];
-            $galleries = $data['galleries'] ?? [];
-            unset($data['specialties'], $data['galleries']);
+        $this->seedWhenEmpty(Culinary::class, function (): void {
+            foreach ($this->culinaries() as $data) {
+                $specialties = $data['specialties'] ?? [];
+                $galleries = $data['galleries'] ?? [];
+                unset($data['specialties'], $data['galleries']);
 
-            /** @var Culinary $culinary */
-            $culinary = Culinary::query()->updateOrCreate(
-                ['slug' => $data['slug']],
-                $data,
-            );
+                $culinary = Culinary::query()->create($data);
 
-            foreach ($specialties as $menu) {
-                Specialty::query()->updateOrCreate(
-                    [
-                        'culinary_id' => $culinary->id,
-                        'menu' => $menu['menu'],
-                    ],
-                    $menu + ['culinary_id' => $culinary->id],
-                );
+                foreach ($specialties as $menu) {
+                    Specialty::query()->create($menu + ['culinary_id' => $culinary->id]);
+                }
+
+                foreach ($galleries as $imagePath) {
+                    CulinaryGalleries::query()->create($imagePath + ['culinary_id' => $culinary->id]);
+                }
             }
-
-            foreach ($galleries as $imagePath) {
-                CulinaryGalleries::query()->updateOrCreate(
-                    [
-                        'culinary_id' => $culinary->id,
-                        'image' => $imagePath['image'],
-                    ],
-                    $imagePath + ['culinary_id' => $culinary->id],
-                );
-            }
-        }
+        });
     }
 
     /**

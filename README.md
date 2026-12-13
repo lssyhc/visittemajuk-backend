@@ -12,6 +12,7 @@ Code stays in controllers, form requests, resources, models, policies, migration
 - MySQL 8.0+ (or a compatible fork)
 - Git 2.30+ (https://git-scm.com/downloads)
 - Docker 24+ and Compose v2 (optional, for the containerised toolchain — see `docs/docker.md`)
+- `flock` (util-linux) or `perl`, for the Docker scripts behind `composer quality:docker:locked`, `composer test:docker`, and the pre-push hook when Docker is running. They lock the shared test schema with whichever one is on `PATH`. Stock macOS has no `flock`, so the scripts use its bundled `perl`; if neither is installed, install `flock` (`brew install flock` on macOS).
 
 Laravel 13 needs PHP 8.3 minimum. The lock file is pinned to 8.3 via `config.platform.php`, so `composer install` won't pull in packages that need newer PHP.
 
@@ -64,25 +65,15 @@ php artisan storage:link
 
 ### 4. Bootstrap the testing environment
 
-`.env.testing` is git-ignored because it carries a real `APP_KEY`, and that key differs across developers and CI runs. The committed template is `.env.testing.example`.
+On the host, `composer test` copies `.env.testing.example` to the git-ignored `.env.testing` on first run. PHPUnit supplies a test-only `APP_KEY` from `phpunit.xml`, so the template leaves it empty. In Docker, run `composer test:docker` to use the `tools` service and its MySQL connection.
 
-`composer test` copies the template into `.env.testing` automatically on first run when running natively on the host (see `scripts/run-tests.php`). Inside Docker, the `tools` container receives its environment from `docker-compose.yml` instead. The manual setup below is only needed if you want to run `php artisan` commands against the testing environment yourself:
-
-```bash
-cp .env.testing.example .env.testing
-KEY="base64:$(openssl rand -base64 32)"
-sed -i "s|^APP_KEY=.*|APP_KEY=${KEY}|" .env.testing
-```
-
-The first command copies the template (placeholder `APP_KEY=`) into your local `.env.testing`. The next two commands write a fresh `APP_KEY` into it via `openssl` + `sed` because `php artisan key:generate --env=testing --force` looks for `.env` (not `.env.testing`) and silently fails when it's missing.
-
-`composer test` also needs the `visittemajuk_test` MySQL database. The Docker toolchain creates it on first run (see `docker/mysql/init/01-test-db.sql`). Outside Docker, create it manually. The test config (`phpunit.xml`) connects as MySQL `root`, so the database just needs to exist with default permissions:
+`composer test` checks that the `visittemajuk_test` MySQL database is reachable before starting Pest. The Docker toolchain creates it on first run (see `docker/mysql/init/01-test-db.sql`). Outside Docker, create it manually. The test config (`phpunit.xml`) connects as MySQL `root`, so the database just needs to exist with default permissions:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS visittemajuk_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-If your local MySQL doesn't allow `root` to connect over TCP, override the test DB credentials in a new `.env.testing` block or in `phpunit.xml`.
+If your local MySQL doesn't allow `root` to connect over TCP, change the test DB credentials in `phpunit.xml`. The preflight reads `.env.testing`, so keep its DB settings in sync.
 
 ### 5. Install Node deps (Git hooks and formatters)
 
@@ -108,24 +99,34 @@ php artisan route:list --path=api
 composer quality
 ```
 
-If `composer quality` passes, your local toolchain matches CI.
+If `composer quality` passes, your native local toolchain matches CI. Docker is a local-development convenience only; run `composer test:docker` for the serial Docker test path. Docker is not used as a CI, staging, or production artifact.
+
+The Docker test command serializes access to the shared `visittemajuk_test` database because feature tests use Laravel's `RefreshDatabase`. It does not remove the persistent Docker database volume. Use `docker compose down -v` only when you intentionally want to reset local database state.
 
 ## Environment
 
 `.env.example` is the dev template. Worth knowing:
 
-| Variable          | Default                                       | What it does                  |
-| ----------------- | --------------------------------------------- | ----------------------------- |
-| `APP_NAME`        | `Visit Temajuk`                               | Display name                  |
-| `APP_LOCALE`      | `id`                                          | Default locale                |
-| `DB_CONNECTION`   | `mysql`                                       | Database driver               |
-| `DB_DATABASE`     | `visittemajuk`                                | Local DB name                 |
-| `FILESYSTEM_DISK` | `public`                                      | Public disk for tourism media |
-| `FRONTEND_URLS`   | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins for CORS      |
+| Variable          | Default                                                                                   | What it does                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `APP_NAME`        | `Visit Temajuk`                                                                           | Display name                                                    |
+| `APP_LOCALE`      | `id`                                                                                      | Default locale                                                  |
+| `DB_CONNECTION`   | `mysql`                                                                                   | Database driver                                                 |
+| `DB_DATABASE`     | `visittemajuk`                                                                            | Local DB name                                                   |
+| `FILESYSTEM_DISK` | `public`                                                                                  | Public disk for tourism media                                   |
+| `FRONTEND_URLS`   | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173` | Allowed origins for CORS                                        |
+| `TRUSTED_PROXIES` | empty                                                                                     | Reverse proxies whose `X-Forwarded-*` headers set the client IP |
+| `ADMIN_PASSWORD`  | empty                                                                                     | Initial password for the `admin` account created by the seeder  |
 
-`SANCTUM_STATEFUL_DOMAINS` and `SANCTUM_TOKEN_EXPIRATION` control SPA and bearer token behaviour. Don't commit real `.env` files, credentials, API keys, prod DB dumps, or any deployment secret.
+If your existing `.env` sets `FRONTEND_URLS`, add `http://localhost:4173` and `http://127.0.0.1:4173` to allow Vite preview to call an absolute API URL.
 
-`.env.testing` is git-ignored. The committed template is `.env.testing.example`; copy it to `.env.testing` and generate a fresh `APP_KEY` before running tests locally (see step 4 in [Setup](#setup)). The template points at `visittemajuk_test`.
+`TRUSTED_PROXIES` takes comma-separated IPs or CIDR ranges, such as `10.0.0.5,172.16.0.0/12`. Leave it empty when nothing sits in front of the app; rate limits then use the caller's address. `*` trusts every caller, so anyone who can reach the app port directly can fake their IP through `X-Forwarded-For` and dodge the rate limits. Use `*` only when the port is reachable solely through the proxy.
+
+`DatabaseSeeder` creates the `admin` account only when it does not exist yet, and never changes the password or role of an existing account. `ADMIN_PASSWORD` must be at least 8 characters. When it is empty, the seeder falls back to `temajuk2024` in the `local` and `testing` environments; in any other environment it stops with an error before writing any data. The seeder reads the value through config, so set it before running `php artisan config:cache`, and remove it from `.env` once the account exists. Installations that still use `temajuk2024` should change the password from the Change Password dialog in the admin panel (`PUT /api/auth/password`).
+
+The API authenticates with bearer tokens only. Sessions are never stored, so `SESSION_DRIVER` defaults to `array`, and Sanctum's `/sanctum/csrf-cookie` route is not registered. `SANCTUM_STATEFUL_DOMAINS` has no effect for the same reason. `SANCTUM_TOKEN_EXPIRATION` sets how many minutes a token stays valid and takes a positive whole number, such as `60`. Any other value, including an empty one, falls back to `1440` (24 hours).
+
+Don't commit real `.env` files, credentials, API keys, prod DB dumps, or any deployment secret.
 
 ## Development
 
@@ -150,25 +151,32 @@ Handy commands:
 
 ## Quality
 
-| Command                        | What it does                                                         |
-| ------------------------------ | -------------------------------------------------------------------- |
-| `composer test`                | Clear config cache, run Pest against MySQL                           |
-| `composer format`              | Format PHP with Pint                                                 |
-| `composer format:check`        | Check PHP formatting                                                 |
-| `composer analyse`             | Run Larastan / PHPStan                                               |
-| `composer quality`             | Pint check + PHPStan + Pest                                          |
-| `composer audit`               | Run `composer audit` (security advisories + abandoned packages)      |
-| `composer audit --locked`      | Audit `composer.lock` directly without writing to the lockfile first |
-| `composer audit --format=json` | Same audit, machine-readable output                                  |
-| `composer audit --no-dev`      | Audit only runtime dependencies                                      |
-| `npm run format`               | Format MD/JSON/JS/Workflow files via Prettier                        |
-| `npm run format:check`         | Check non-PHP formatting                                             |
+| Command                          | What it does                                                          |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `composer test`                  | Clear config cache, run Pest against MySQL                            |
+| `composer format`                | Format PHP with Pint                                                  |
+| `composer format:check`          | Check PHP formatting                                                  |
+| `composer analyse`               | Run Larastan / PHPStan                                                |
+| `composer quality`               | Native Pint check + PHPStan + Pest                                    |
+| `composer quality:docker`        | Checks inside the `tools` container: Pint + PHPStan + Pest + Prettier |
+| `composer quality:docker:locked` | Host wrapper for the full Docker-local quality gate with locking      |
+| `composer test:docker`           | Host wrapper for Docker-local Pest with a lock on the shared schema   |
+| `composer audit`                 | Run `composer audit` (security advisories + abandoned packages)       |
+| `composer audit --locked`        | Audit `composer.lock` directly without writing to the lockfile first  |
+| `composer audit --format=json`   | Same audit, machine-readable output                                   |
+| `composer audit --no-dev`        | Audit only runtime dependencies                                       |
+| `npm run format`                 | Format MD/JSON/JS/Workflow files via Prettier                         |
+| `npm run format:check`           | Check non-PHP formatting                                              |
 
-Before opening a PR:
+Before opening a PR, use the path that matches your environment:
 
 ```bash
+# Native host path (also used by CI)
 composer quality
 npm run format:check
+
+# Docker-local path (host wrapper with serialization)
+composer quality:docker:locked
 ```
 
 PHPStan config is in `phpstan.neon` (level 5, Larastan extension). PHP style is in `pint.json` (Laravel preset, alphabetical imports, `declare_strict_types=1`). See `docs/phpstan.md` for the level 5 rule set.
@@ -226,7 +234,7 @@ Authenticated:
 
 Public registration is intentionally not exposed. Admin accounts are provisioned through a controlled operational workflow or an approved admin flow.
 
-Login and refresh issue Sanctum personal access tokens with the `api:access` ability. Endpoints that return or rotate admin data also need that ability on top of `auth:sanctum`. Logout only needs a valid Sanctum token, so a limited token can still revoke itself.
+Login and refresh issue Sanctum personal access tokens with the `api:access` ability. Only accounts whose `role` is `admin` can log in: a correct password on any other account gets a 403 and no token. Endpoints that return or rotate admin data need `auth:sanctum`, the `api:access` ability, and the `access-admin` gate (`can:access-admin`), so a token held by a non-admin account gets a 403 there. Logout only needs a valid Sanctum token, so any token can still revoke itself.
 
 ## API Responses
 
@@ -250,7 +258,7 @@ Error:
 }
 ```
 
-`errors` is `null` when there's no field or detail payload. `meta` is optional (for pagination, etc.). All external API `message` values stay in Indonesian. Validation errors keep Laravel's field-keyed bag inside `errors`, so frontend forms can bind messages to fields while every endpoint still shares the same top-level shape.
+`errors` is `null` when there's no field or detail payload. `meta` is optional (for pagination, etc.). All external API `message` values stay in Indonesian. Validation errors keep Laravel's field-keyed bag inside `errors`, so frontend forms can bind messages to fields while every endpoint still shares the same top-level shape. Unexpected errors return HTTP 500 with the same envelope, and `meta.debug` (exception class, message, file, and line) appears only when `APP_DEBUG=true`.
 
 ## Content Development
 
@@ -272,7 +280,7 @@ Husky hooks are installed by `npm install` (via the `prepare` script):
 
 - `pre-commit`: runs lint-staged — Pint for `*.php`, Prettier for `*.json`, `*.md`, `*.js`, `scripts/**/*.mjs`, and `.github/**/*.{yml,yaml,md}`.
 - `commit-msg`: validates Conventional Commit messages.
-- `pre-push`: runs `composer quality` and `npm run format:check`. When Docker Compose is available (the `db` service is running), it auto-routes the checks through the `tools` container so every teammate runs the quality gate in the same environment regardless of their local PHP/MySQL setup.
+- `pre-push`: inside a container or in CI (`CI=true`), runs native `composer quality` plus `npm run format:check`. Otherwise, when the `docker` command exists and `docker info` succeeds, it runs `bash scripts/run-docker-quality.sh` directly, without a host Composer. That script runs `composer quality:docker` in a one-off `tools` container with the shared-schema lock (Compose starts `db` through `depends_on`), so it covers the serialized tests and Prettier. Without a reachable Docker daemon it falls back to the native host checks. A failing check blocks the push.
 
 See `docs/git-workflow.md` for the full branching model, commit format, and PR checklist.
 

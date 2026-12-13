@@ -105,7 +105,7 @@ describe('POST /api/auth/login', function () {
         ])->assertStatus(422)
             ->assertJsonPath('success', false)
             ->assertJsonPath('message', 'Data yang diberikan tidak valid.')
-            ->assertJsonPath('errors.username.0', 'username wajib diisi.')
+            ->assertJsonPath('errors.username.0', 'Username wajib diisi.')
             ->assertJsonValidationErrors(['username']);
     });
 
@@ -120,7 +120,7 @@ describe('POST /api/auth/login', function () {
             'username' => ['admin'],
             'password' => 'password',
         ])->assertStatus(422)
-            ->assertJsonPath('errors.username.0', 'username harus berupa teks.')
+            ->assertJsonPath('errors.username.0', 'Username harus berupa teks.')
             ->assertJsonValidationErrors(['username']);
     });
 

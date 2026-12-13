@@ -7,11 +7,13 @@ namespace Database\Seeders;
 use App\Models\Transportation;
 use App\Models\TransportationSteps;
 use App\Models\TransportationTips;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class TransportationSeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -19,37 +21,23 @@ final class TransportationSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->transportations() as $data) {
-            $steps = $data['steps'] ?? [];
-            $tips = $data['tips'] ?? [];
-            unset($data['steps'], $data['tips']);
+        $this->seedWhenEmpty(Transportation::class, function (): void {
+            foreach ($this->transportations() as $data) {
+                $steps = $data['steps'] ?? [];
+                $tips = $data['tips'] ?? [];
+                unset($data['steps'], $data['tips']);
 
-            /** @var Transportation $transportation */
-            $transportation = Transportation::query()->updateOrCreate(
-                ['title' => $data['title']],
-                $data,
-            );
+                $transportation = Transportation::query()->create($data);
 
-            foreach ($steps as $step) {
-                TransportationSteps::query()->updateOrCreate(
-                    [
-                        'transportation_id' => $transportation->id,
-                        'description' => $step['description'],
-                    ],
-                    $step + ['transportation_id' => $transportation->id],
-                );
+                foreach ($steps as $step) {
+                    TransportationSteps::query()->create($step + ['transportation_id' => $transportation->id]);
+                }
+
+                foreach ($tips as $tip) {
+                    TransportationTips::query()->create($tip + ['transportation_id' => $transportation->id]);
+                }
             }
-
-            foreach ($tips as $tip) {
-                TransportationTips::query()->updateOrCreate(
-                    [
-                        'transportation_id' => $transportation->id,
-                        'tip' => $tip['tip'],
-                    ],
-                    $tip + ['transportation_id' => $transportation->id],
-                );
-            }
-        }
+        });
     }
 
     /**

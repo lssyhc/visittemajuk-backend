@@ -31,14 +31,11 @@ final class ReviewController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(SaveReviewRequest $request)
+    public function store(SaveReviewRequest $request): JsonResponse
     {
-        $attributes = $request->reviewAttributes();
+        $review = Review::query()->create($request->reviewAttributes());
 
-        $review = Review::query()->updateOrCreate(
-            ['destination_id' => $attributes['destination_id'], 'name' => $attributes['name']],
-            ['text' => $attributes['text'], 'rating' => $attributes['rating']],
-        );
+        $review->load('destination:id,slug,title');
 
         return $this->successResponse(
             data: new ReviewResource($review),
@@ -51,21 +48,21 @@ final class ReviewController extends Controller
     {
         $query = Review::query();
         $search = $request->search();
-        $destination = (int) $request->destination();
+        $destination = $request->destination();
         $rate = (int) $request->rate();
 
         if ($search !== null) {
-            $escaped = addcslashes($search, '%_');
-            $query->where(function (Builder $query) use ($escaped, $searchText): void {
-                $query->where('name', 'like', '%'.$escaped.'%');
+            $pattern = $this->likeContainsPattern($search);
+            $query->where(function (Builder $query) use ($pattern, $searchText): void {
+                $query->where('name', 'like', $pattern);
 
                 if ($searchText) {
-                    $query->orWhere('text', 'like', '%'.$escaped.'%');
+                    $query->orWhere('text', 'like', $pattern);
                 }
             });
         }
 
-        if ($destination !== 0) {
+        if ($destination !== null) {
             $query->where('destination_id', $destination);
         }
 

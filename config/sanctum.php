@@ -11,6 +11,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Sanctum Routes
+    |--------------------------------------------------------------------------
+    |
+    | The API authenticates with bearer tokens only, so the /sanctum/csrf-cookie
+    | route used by cookie-based SPA authentication is not registered.
+    |
+    */
+
+    'routes' => false,
+
+    /*
+    |--------------------------------------------------------------------------
     | Stateful Domains
     |--------------------------------------------------------------------------
     |
@@ -50,9 +62,16 @@ return [
     | considered expired. This will override any values set in the token's
     | "expires_at" attribute, but first-party sessions are not affected.
     |
+    | Only a positive whole number of minutes is accepted. Any other value,
+    | including an empty one, falls back to 1440 minutes (24 hours).
+    |
     */
 
-    'expiration' => (int) env('SANCTUM_TOKEN_EXPIRATION', 1440),
+    'expiration' => filter_var(
+        env('SANCTUM_TOKEN_EXPIRATION'),
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]],
+    ) ?: 1440,
 
     /*
     |--------------------------------------------------------------------------

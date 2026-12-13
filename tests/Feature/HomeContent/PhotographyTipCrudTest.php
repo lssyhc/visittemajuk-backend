@@ -140,3 +140,122 @@ describe('PhotographyTip admin CRUD', function () {
             ->assertUnauthorized();
     });
 });
+
+describe('PUT /api/admin/photography-tips/{tip} order and image handling', function () {
+    beforeEach(function () {
+        Storage::fake('public');
+        Sanctum::actingAs(User::factory()->create(), ['api:access']);
+        Storage::disk('public')->put('photography-tips/old.jpg', 'old-content');
+        $this->tip = PhotographyTip::query()->create([
+            'title' => 'Golden Hour',
+            'description' => 'Shoot during golden hour.',
+            'image' => 'photography-tips/old.jpg',
+            'order' => 4,
+        ]);
+    });
+
+    it('normalizes json order null to zero', function () {
+        $this->putJson("/api/admin/photography-tips/{$this->tip->id}", ['order' => null])
+            ->assertOk()
+            ->assertJsonPath('data.order', 0);
+
+        expect($this->tip->refresh()->order)->toBe(0);
+    });
+
+    it('normalizes multipart order empty string to zero', function () {
+        $this->post("/api/admin/photography-tips/{$this->tip->id}", [
+            '_method' => 'PUT',
+            'order' => '',
+        ])->assertOk();
+
+        expect($this->tip->refresh()->order)->toBe(0);
+    });
+
+    it('normalizes whitespace-only order to zero', function () {
+        $this->putJson("/api/admin/photography-tips/{$this->tip->id}", ['order' => '   '])
+            ->assertOk();
+
+        expect($this->tip->refresh()->order)->toBe(0);
+    });
+
+    it('keeps existing order and image when keys are omitted', function () {
+        $this->post("/api/admin/photography-tips/{$this->tip->id}", [
+            '_method' => 'PUT',
+            'title' => 'Blue Hour',
+        ])->assertOk();
+
+        $tip = $this->tip->refresh();
+        expect($tip->title)->toBe('Blue Hour')
+            ->and($tip->order)->toBe(4)
+            ->and($tip->image)->toBe('photography-tips/old.jpg');
+        Storage::disk('public')->assertExists('photography-tips/old.jpg');
+    });
+
+    it('clears image and deletes old file on json image null', function () {
+        $this->putJson("/api/admin/photography-tips/{$this->tip->id}", ['image' => null])
+            ->assertOk()
+            ->assertJsonPath('data.image', null);
+
+        expect($this->tip->refresh()->image)->toBeNull();
+        Storage::disk('public')->assertMissing('photography-tips/old.jpg');
+    });
+
+    it('clears image and deletes old file on multipart image empty string', function () {
+        $this->post("/api/admin/photography-tips/{$this->tip->id}", [
+            '_method' => 'PUT',
+            'image' => '',
+        ])->assertOk();
+
+        expect($this->tip->refresh()->image)->toBeNull();
+        Storage::disk('public')->assertMissing('photography-tips/old.jpg');
+    });
+
+    it('clears external image url without touching storage', function () {
+        Storage::disk('public')->put('other/keep.jpg', 'keep');
+        $this->tip->update(['image' => 'https://cdn.example.com/tip.jpg']);
+
+        $this->putJson("/api/admin/photography-tips/{$this->tip->id}", ['image' => null])
+            ->assertOk();
+
+        expect($this->tip->refresh()->image)->toBeNull();
+        Storage::disk('public')->assertExists('photography-tips/old.jpg');
+        Storage::disk('public')->assertExists('other/keep.jpg');
+    });
+
+    it('replaces image file and deletes old file', function (string $filename) {
+        $this->post("/api/admin/photography-tips/{$this->tip->id}", [
+            '_method' => 'PUT',
+            'image' => UploadedFile::fake()->image($filename),
+        ])->assertOk();
+
+        $newPath = $this->tip->refresh()->image;
+        expect($newPath)->not->toBe('photography-tips/old.jpg')
+            ->and($newPath)->toStartWith('photography-tips/');
+        Storage::disk('public')->assertExists($newPath);
+        Storage::disk('public')->assertMissing('photography-tips/old.jpg');
+    })->with(['new.jpg', 'new.jpeg', 'new.webp']);
+
+    it('rejects invalid order values', function (mixed $order) {
+        $this->putJson("/api/admin/photography-tips/{$this->tip->id}", ['order' => $order])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['order']);
+
+        expect($this->tip->refresh()->order)->toBe(4);
+    })->with([-1, 'abc', 1.5]);
+
+    it('rejects invalid image values and keeps old file', function (mixed $image) {
+        $this->post("/api/admin/photography-tips/{$this->tip->id}", [
+            '_method' => 'PUT',
+            'image' => $image,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image']);
+
+        expect($this->tip->refresh()->image)->toBe('photography-tips/old.jpg');
+        Storage::disk('public')->assertExists('photography-tips/old.jpg');
+    })->with([
+        'png' => fn () => UploadedFile::fake()->create('bad.png', 100, 'image/png'),
+        'oversized' => fn () => UploadedFile::fake()->image('big.jpg')->size(1025),
+        'arbitrary path' => fn () => 'photography-tips/other.jpg',
+    ]);
+});

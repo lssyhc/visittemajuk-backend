@@ -5,8 +5,8 @@
         "prepare": "husky",
         "format": "npm run format:docs",
         "format:check": "npm run format:docs:check",
-        "format:docs": "prettier --write \"*.{json,md,js}\" \"scripts/**/*.mjs\" \".github/**/*.{yml,yaml,md}\"",
-        "format:docs:check": "prettier --check \"*.{json,md,js}\" \"scripts/**/*.mjs\" \".github/**/*.{yml,yaml,md}\"",
+        "format:docs": "prettier --write \"*.{json,md,js}\" \"docs/*.md\" \"scripts/**/*.mjs\" \".github/**/*.{yml,yaml,md}\"",
+        "format:docs:check": "prettier --check \"*.{json,md,js}\" \"docs/*.md\" \"scripts/**/*.mjs\" \".github/**/*.{yml,yaml,md}\"",
         "lint-staged": "lint-staged"
     },
     "devDependencies": {

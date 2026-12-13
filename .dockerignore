@@ -16,7 +16,6 @@ docker-compose.yml
 .env
 .env.*
 !.env.example
-!.env.testing
 !.env.testing.example
 auth.json
 Homestead.json

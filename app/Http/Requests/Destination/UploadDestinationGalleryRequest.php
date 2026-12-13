@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Destination;
 
+use App\Http\Validation\HasImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UploadDestinationGalleryRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;

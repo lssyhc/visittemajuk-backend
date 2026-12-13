@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\PhotoSpot;
 
+use App\Http\Validation\HasImageUploadMessage;
+use App\Rules\GoogleMapsEmbedUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SavePhotoSpotRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;
@@ -15,17 +19,15 @@ final class SavePhotoSpotRequest extends FormRequest
 
     public function rules(): array
     {
-        $image = $this->hasFile('image') ? 'required|image|mimes:jpg,jpeg,webp|max:1024' : 'required|string|max:255';
-
         return [
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['required', 'string'],
-            'full_description' => ['required', 'string'],
-            'image' => $image,
+            'description' => ['required', 'string', 'max:255'],
+            'full_description' => ['required', 'string', 'max:896'],
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'category' => ['required', 'string', 'max:255'],
             'bestHour' => ['required', 'string', 'max:255'],
-            'location' => ['required', 'string'],
-            'location_map' => ['nullable', 'string', 'max:512'],
+            'location' => ['required', 'string', 'max:255'],
+            'location_map' => ['nullable', 'string', 'max:512', new GoogleMapsEmbedUrl],
             'tips' => ['sometimes', 'array'],
             'tips.*' => ['required', 'string'],
             'nearestAttraction' => ['present', 'array'],
@@ -38,7 +40,6 @@ final class SavePhotoSpotRequest extends FormRequest
      *     title: string,
      *     description: string,
      *     full_description: string,
-     *     image: string,
      *     category: string,
      *     bestHour: string,
      *     location: string,
@@ -55,7 +56,6 @@ final class SavePhotoSpotRequest extends FormRequest
             'title' => (string) $validated['title'],
             'description' => (string) $validated['description'],
             'full_description' => (string) $validated['full_description'],
-            'image' => (string) $validated['image'],
             'category' => (string) $validated['category'],
             'bestHour' => (string) $validated['bestHour'],
             'location' => (string) $validated['location'],

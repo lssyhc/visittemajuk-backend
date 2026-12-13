@@ -6,17 +6,20 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Article\ListArticleRequest;
 use App\Http\Requests\Article\SaveArticleRequest;
+use App\Http\Requests\Article\UpdateArticleRequest;
 use App\Http\Resources\ArticleResource;
 use App\Models\Article;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 final class ArticleController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'articles';
+
     /**
      * Display a listing of the resource.
      */
@@ -43,15 +46,11 @@ final class ArticleController extends Controller
      */
     public function store(SaveArticleRequest $request): JsonResponse
     {
-
         $attributes = $request->articleAttributes();
         $attributes['slug'] = Str::slug($attributes['title']);
 
-        if ($request->hasFile('image')) {
-            $attributes['image'] = $request->file('image')->store('articles', 'public');
-        }
-
-        $article = Article::query()->create($attributes);
+        $article = new Article;
+        $this->saveWithPublicImage($article, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             data: new ArticleResource($article),
@@ -96,18 +95,18 @@ final class ArticleController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(SaveArticleRequest $request, Article $article): JsonResponse
+    public function update(UpdateArticleRequest $request, Article $article): JsonResponse
     {
-        $updateArticle = Article::findOrFail($article->id);
-        $updateArticleData = $request->articleAttributes();
-        $updateArticleData['slug'] = Str::slug($updateArticleData['title']);
+        $attributes = $request->articleAttributes();
+        $attributes['slug'] = Str::slug($attributes['title']);
+        $image = $request->validated('image');
 
-        if ($request->hasFile('image') && $updateArticle['image'] != $request->image) {
-            Storage::disk('public')->delete($updateArticle['image']);
-            $updateArticleData['image'] = $request->file('image')->store('articles', 'public');
+        if ($image instanceof UploadedFile) {
+            $previousImage = $this->saveWithPublicImage($article, $attributes, $image, self::IMAGE_DIRECTORY);
+            $this->deletePublicFile($previousImage, self::IMAGE_DIRECTORY);
+        } else {
+            $article->update($attributes);
         }
-
-        $updateArticle->update($updateArticleData);
 
         return $this->successResponse(
             data: new ArticleResource($article->refresh()),
@@ -120,9 +119,7 @@ final class ArticleController extends Controller
      */
     public function destroy(Article $article)
     {
-        $deleteArticle = Article::find($article->id);
-        Storage::disk('public')->delete($deleteArticle['image']);
-        $deleteArticle->delete();
+        $this->deleteWithPublicImage($article, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Artikel berhasil dihapus.'
@@ -137,7 +134,7 @@ final class ArticleController extends Controller
 
         if ($search !== null) {
             $query->where(function (Builder $query) use ($search): void {
-                $query->where('title', 'like', '%'.$search.'%');
+                $query->where('title', 'like', $this->likeContainsPattern($search));
             });
         }
 

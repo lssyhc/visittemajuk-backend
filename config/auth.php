@@ -89,4 +89,18 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Seed Password
+    |--------------------------------------------------------------------------
+    |
+    | Initial password for the "admin" account, used by DatabaseSeeder only
+    | when that account does not exist yet. Existing accounts are never
+    | changed. An empty value falls back to "temajuk2024" in the local and
+    | testing environments and stops the seeder everywhere else.
+    |
+    */
+
+    'admin_seed_password' => env('ADMIN_PASSWORD'),
+
 ];

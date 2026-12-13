@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Banner\SaveBannerRequest;
+use App\Http\Requests\Banner\UpdateBannerRequest;
 use App\Http\Resources\BannerResource;
 use App\Models\Banner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 final class BannerController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'banners';
+
     public function index(Request $request): JsonResponse
     {
         $query = $request->query('menu');
@@ -30,11 +33,8 @@ final class BannerController extends Controller
 
     public function store(SaveBannerRequest $request): JsonResponse
     {
-
-        $attributes = $request->bannerAttributes();
-        $attributes['image'] = $request->file('image')->store('banners', 'public');
-
-        $banner = Banner::query()->create($attributes);
+        $banner = new Banner;
+        $this->saveWithPublicImage($banner, $request->bannerAttributes(), $request->validated('image'), self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             data: new BannerResource($banner),
@@ -43,31 +43,27 @@ final class BannerController extends Controller
         );
     }
 
-    public function update(SaveBannerRequest $request, Banner $banner): JsonResponse
+    public function update(UpdateBannerRequest $request, Banner $banner): JsonResponse
     {
-        $bannerUpdate = Banner::findOrFail($banner->id);
-
         $attributes = $request->bannerAttributes();
+        $image = $request->validated('image');
 
-        if ($request->hasFile('image') && $bannerUpdate['image'] != $request->file) {
-            Storage::disk('public')->delete($bannerUpdate['image']);
-            $attributes['image'] = $request->file('image')->store('banners', 'public');
+        if ($image instanceof UploadedFile) {
+            $previousImage = $this->saveWithPublicImage($banner, $attributes, $image, self::IMAGE_DIRECTORY);
+            $this->deletePublicFile($previousImage, self::IMAGE_DIRECTORY);
+        } else {
+            $banner->update($attributes);
         }
 
-        $bannerUpdate->update($attributes);
-
         return $this->successResponse(
-            data: new BannerResource($bannerUpdate->refresh()),
+            data: new BannerResource($banner->refresh()),
             message: 'Banner berhasil diperbarui.',
         );
     }
 
     public function destroy(Banner $banner): JsonResponse
     {
-        $bannerDelete = Banner::find($banner->id);
-        Storage::disk('public')->delete($bannerDelete['image']);
-
-        $bannerDelete->delete();
+        $this->deleteWithPublicImage($banner, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Banner berhasil dihapus.'

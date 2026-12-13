@@ -6,35 +6,30 @@ namespace Database\Seeders;
 
 use App\Models\Accomodation;
 use App\Models\RoomType;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Seeder;
 
 final class AccomodationSeeder extends Seeder
 {
+    use SeedsEmptyTable;
+
     /**
      * Seed the accommodations along with their room types.
      */
     public function run(): void
     {
-        foreach ($this->accomodations() as $data) {
-            $roomTypes = $data['room_types'];
-            unset($data['room_types']);
+        $this->seedWhenEmpty(Accomodation::class, function (): void {
+            foreach ($this->accomodations() as $data) {
+                $roomTypes = $data['room_types'];
+                unset($data['room_types']);
 
-            /** @var Accomodation $accomodation */
-            $accomodation = Accomodation::query()->updateOrCreate(
-                ['slug' => $data['slug']],
-                $data,
-            );
+                $accomodation = Accomodation::query()->create($data);
 
-            foreach ($roomTypes as $roomType) {
-                RoomType::query()->updateOrCreate(
-                    [
-                        'accommodation_id' => $accomodation->id,
-                        'name' => $roomType['name'],
-                    ],
-                    $roomType + ['accommodation_id' => $accomodation->id],
-                );
+                foreach ($roomTypes as $roomType) {
+                    RoomType::query()->create($roomType + ['accommodation_id' => $accomodation->id]);
+                }
             }
-        }
+        });
     }
 
     /**
@@ -69,7 +64,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 1800000,
                 'location' => 'Jl. Pantai Temajuk No. 1, Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 812-3456-7890',
-                'site_url' => 'https://temajukparadiseresort.com',
+                'site_url' => null,
                 'facilities' => [
                     'Kolam Renang Infinity',
                     'Restoran Seafood',
@@ -157,7 +152,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 700000,
                 'location' => 'Kawasan Mangrove Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 821-5678-9012',
-                'site_url' => 'https://bungalowmangrovetemajuk.com',
+                'site_url' => null,
                 'facilities' => [
                     'Teras Tepi Sungai',
                     'Kayak & Perahu Gratis',
@@ -244,7 +239,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 3500000,
                 'location' => 'Bukit Cakrawala, Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 878-9012-3456',
-                'site_url' => 'https://villacakrawala.com',
+                'site_url' => null,
                 'facilities' => [
                     'Private Pool',
                     'Dapur Lengkap',
@@ -333,7 +328,7 @@ final class AccomodationSeeder extends Seeder
                 'max_price' => 550000,
                 'location' => 'Pantai Timur Temajuk, Desa Temajuk, Kecamatan Paloh, Kabupaten Sambas, Kalimantan Barat',
                 'contacs' => '+62 822-3456-7890',
-                'site_url' => 'https://bungalowsunrisepaloh.com',
+                'site_url' => null,
                 'facilities' => [
                     'Akses Langsung ke Pantai',
                     'Teras Tepi Pantai',

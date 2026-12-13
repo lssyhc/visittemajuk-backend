@@ -18,7 +18,7 @@ final class SaveSpecialtyRequest extends FormRequest
         return [
             'menu' => ['required', 'string', 'max:255'],
             'order' => ['required', 'integer'],
-            'culinary_id' => ['required', 'integer'],
+            'culinary_id' => ['required', 'integer', 'exists:culinaries,id'],
         ];
     }
 

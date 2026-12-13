@@ -6,16 +6,19 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Transportation\ListTransportationRequest;
 use App\Http\Requests\Transportation\SaveTransportationRequest;
+use App\Http\Requests\Transportation\UpdateTransportationRequest;
 use App\Http\Resources\TransportationResource;
 use App\Models\Transportation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 final class TransportationController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'transportations';
+
     /**
      * Display a listing of the resource.
      */
@@ -34,13 +37,13 @@ final class TransportationController extends Controller
      */
     public function store(SaveTransportationRequest $request): JsonResponse
     {
-        $attributes = $request->transportationAttributes();
-
-        if ($request->hasFile('image')) {
-            $attributes['image'] = $request->file('image')->store('transportations', 'public');
-        }
-
-        $transportation = Transportation::query()->create($attributes);
+        $transportation = new Transportation;
+        $this->saveWithPublicImage(
+            $transportation,
+            $request->transportationAttributes(),
+            $request->validated('image'),
+            self::IMAGE_DIRECTORY,
+        );
 
         return $this->successResponse(
             data: new TransportationResource($transportation),
@@ -62,17 +65,17 @@ final class TransportationController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(SaveTransportationRequest $request, Transportation $transportation): JsonResponse
+    public function update(UpdateTransportationRequest $request, Transportation $transportation): JsonResponse
     {
-        $updateTransportation = Transportation::findOrFail($transportation->id);
         $attributes = $request->transportationAttributes();
+        $image = $request->validated('image');
 
-        if ($request->hasFile('image') && $request->image != $updateTransportation['image']) {
-            Storage::disk('public')->delete($updateTransportation['image']);
-            $attributes['image'] = $request->file('image')->store('transportations', 'public');
+        if ($image instanceof UploadedFile) {
+            $previousImage = $this->saveWithPublicImage($transportation, $attributes, $image, self::IMAGE_DIRECTORY);
+            $this->deletePublicFile($previousImage, self::IMAGE_DIRECTORY);
+        } else {
+            $transportation->update($attributes);
         }
-
-        $updateTransportation->update($attributes);
 
         return $this->successResponse(
             data: new TransportationResource($transportation->refresh()),
@@ -85,9 +88,7 @@ final class TransportationController extends Controller
      */
     public function destroy(Transportation $transportation): JsonResponse
     {
-        $deleteTransportation = Transportation::find($transportation->id);
-        Storage::disk('public')->delete($deleteTransportation['image']);
-        $deleteTransportation->delete();
+        $this->deleteWithPublicImage($transportation, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Transportasi berhasil dihapus!'
@@ -102,10 +103,10 @@ final class TransportationController extends Controller
 
         if ($search !== null) {
             $query->where(function (Builder $query) use ($search, $searchDescription): void {
-                $query->where('title', 'like', '%'.$search.'%');
+                $query->where('title', 'like', $this->likeContainsPattern($search));
 
                 if ($searchDescription) {
-                    $query->orWhere('description', 'like', '%'.$search.'%');
+                    $query->orWhere('description', 'like', $this->likeContainsPattern($search));
                 }
             });
         }
@@ -116,7 +117,7 @@ final class TransportationController extends Controller
 
         return $query
             ->orderBy('id', 'desc')
-            ->with('steps:id,description,cost,duration,vehicle,transportation_id', 'tips:id,tip,transportation_id')
+            ->with('steps:id,description,cost,duration,vehicle,order,transportation_id', 'tips:id,tip,order,transportation_id')
             ->paginate($request->perPage())
             ->withQueryString();
     }

@@ -6,11 +6,13 @@ namespace Database\Seeders;
 
 use App\Models\PhotoSpot;
 use App\Models\PhotoSpotGalleries;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class PhotoSpotSeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -18,26 +20,21 @@ final class PhotoSpotSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->photoSpots() as $data) {
-            $galleries = $data['galleries'] ?? [];
-            unset($data['galleries']);
+        $this->seedWhenEmpty(PhotoSpot::class, function (): void {
+            foreach ($this->photoSpots() as $data) {
+                $galleries = $data['galleries'] ?? [];
+                unset($data['galleries']);
 
-            /** @var PhotoSpot $photoSpot */
-            $photoSpot = PhotoSpot::query()->updateOrCreate(
-                ['slug' => $data['slug']],
-                $data,
-            );
+                $photoSpot = PhotoSpot::query()->create($data);
 
-            foreach ($galleries as $imagePath) {
-                PhotoSpotGalleries::query()->updateOrCreate(
-                    [
+                foreach ($galleries as $imagePath) {
+                    PhotoSpotGalleries::query()->create([
                         'photo_spot_id' => $photoSpot->id,
                         'image' => $imagePath,
-                    ],
-                    ['photo_spot_id' => $photoSpot->id, 'image' => $imagePath],
-                );
+                    ]);
+                }
             }
-        }
+        });
     }
 
     /**

@@ -11,14 +11,14 @@ use App\Http\Resources\AccomodationResource;
 use App\Models\Accomodation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AccomodationController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'accomodations';
+
     public function index(ListAccomodationRequest $request): JsonResponse
     {
         $accomodations = $this->paginatedAccomodations($request, searchDescription: true);
@@ -49,21 +49,8 @@ final class AccomodationController extends Controller
     public function store(SaveAccomodationRequest $request): JsonResponse
     {
         $attributes = $request->accomodationAttributes();
-        $slug = Str::slug($attributes['title']);
-
-        if (Accomodation::query()->where('slug', $slug)->exists()) {
-            throw ValidationException::withMessages([
-                'title' => ['Nama akomodasi sudah digunakan.'],
-            ]);
-        }
-
-        $attributes['slug'] = $slug;
-
-        if ($request->hasFile('image')) {
-            $attributes['image'] = $request->file('image')->store('accomodations', 'public');
-        }
-
-        $accomodation = Accomodation::query()->create($attributes);
+        $accomodation = new Accomodation;
+        $this->createWithPublicImage($accomodation, $attributes, $request->validated('image'), self::IMAGE_DIRECTORY);
 
         foreach ($request->roomTypeAttributes() as $roomType) {
             $accomodation->roomTypes()->create($roomType);
@@ -78,17 +65,15 @@ final class AccomodationController extends Controller
 
     public function update(UpdateAccomodationRequest $request, Accomodation $accomodation): JsonResponse
     {
-        $updateAccomodation = Accomodation::findOrFail($accomodation->id);
-        $updateAccomodationData = $request->accomodationAttributes();
+        $attributes = $request->accomodationAttributes();
+        $image = $request->validated('image');
 
-        if ($request->hasFile('image')) {
-            Storage::disk('public')->delete($updateAccomodation->image);
-            $updateAccomodationData['image'] = $request->file('image')->store('accomodations', 'public');
+        if ($image instanceof UploadedFile) {
+            $previousImage = $this->saveWithPublicImage($accomodation, $attributes, $image, self::IMAGE_DIRECTORY);
+            $this->deletePublicFile($previousImage, self::IMAGE_DIRECTORY);
         } else {
-            $updateAccomodationData['image'] = $updateAccomodation->image;
+            $accomodation->update($attributes);
         }
-
-        $updateAccomodation->update($updateAccomodationData);
 
         $this->syncRoomTypes($accomodation, $request->roomTypeAttributes());
 
@@ -100,8 +85,7 @@ final class AccomodationController extends Controller
 
     public function destroy(Accomodation $accomodation): JsonResponse
     {
-        Storage::disk('public')->delete($accomodation->image);
-        $accomodation->delete();
+        $this->deleteWithPublicImage($accomodation, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message: 'Akomodasi berhasil dihapus.',
@@ -116,10 +100,10 @@ final class AccomodationController extends Controller
 
         if ($search !== null) {
             $query->where(function (Builder $query) use ($search, $searchDescription): void {
-                $query->where('title', 'like', '%'.$search.'%');
+                $query->where('title', 'like', $this->likeContainsPattern($search));
 
                 if ($searchDescription) {
-                    $query->orWhere('description', 'like', '%'.$search.'%');
+                    $query->orWhere('description', 'like', $this->likeContainsPattern($search));
                 }
             });
         }
@@ -137,7 +121,7 @@ final class AccomodationController extends Controller
     /**
      * Sync room types: delete removed entries and upsert the rest.
      *
-     * @param  list<array{name: string, description: string, capacity: int, price: float}>  $roomTypes
+     * @param  list<array{name: string, description: string, capacity: int, price: int}>  $roomTypes
      */
     private function syncRoomTypes(Accomodation $accomodation, array $roomTypes): void
     {

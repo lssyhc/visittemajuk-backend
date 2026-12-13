@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\CulinaryGalleries;
 
+use App\Http\Validation\HasImageUploadMessage;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SaveCulinaryGalleriesRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;
@@ -15,10 +18,8 @@ final class SaveCulinaryGalleriesRequest extends FormRequest
 
     public function rules(): array
     {
-        $image = $this->hasFile('image') ? 'required|image|mimes:jpg,jpeg,webp|max:1024' : 'required|string|max:255';
-
         return [
-            'image' => $image,
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'order' => ['required', 'integer'],
             'culinary_id' => ['required', 'integer', 'exists:culinaries,id'],
         ];
@@ -26,7 +27,6 @@ final class SaveCulinaryGalleriesRequest extends FormRequest
 
     /**
      * @return array{
-     *     image: string,
      *     order: int,
      *     culinary_id: int
      * }
@@ -36,7 +36,6 @@ final class SaveCulinaryGalleriesRequest extends FormRequest
         $validated = $this->validated();
 
         return [
-            'image' => (string) $validated['image'],
             'order' => (int) $validated['order'],
             'culinary_id' => (int) $validated['culinary_id'],
         ];

@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\PhotoSpot;
 
+use App\Http\Validation\HasImageUploadMessage;
+use App\Rules\GoogleMapsEmbedUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdatePhotoSpotRequest extends FormRequest
 {
+    use HasImageUploadMessage;
+
     public function authorize(): bool
     {
         return true;
@@ -17,13 +21,13 @@ final class UpdatePhotoSpotRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['required', 'string'],
-            'full_description' => ['required', 'string'],
+            'description' => ['required', 'string', 'max:255'],
+            'full_description' => ['required', 'string', 'max:896'],
             'image' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,webp', 'max:1024'],
             'category' => ['required', 'string', 'max:255'],
             'bestHour' => ['required', 'string', 'max:255'],
-            'location' => ['required', 'string'],
-            'location_map' => ['nullable', 'string', 'max:512'],
+            'location' => ['required', 'string', 'max:255'],
+            'location_map' => ['nullable', 'string', 'max:512', new GoogleMapsEmbedUrl],
             'tips' => ['sometimes', 'array'],
             'tips.*' => ['required', 'string'],
             'nearestAttraction' => ['present', 'array'],

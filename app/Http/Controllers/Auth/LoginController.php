@@ -34,6 +34,13 @@ final class LoginController extends Controller
             return $this->invalidCredentialsResponse();
         }
 
+        if (! $user->isAdmin()) {
+            return $this->errorResponse(
+                message: 'Akun ini tidak memiliki akses ke panel admin.',
+                status: Response::HTTP_FORBIDDEN,
+            );
+        }
+
         $token = $user->createApiToken();
 
         return $this->successResponse(

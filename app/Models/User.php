@@ -13,6 +13,8 @@ use Laravel\Sanctum\NewAccessToken;
 
 final class User extends Authenticatable
 {
+    public const string ROLE_ADMIN = 'admin';
+
     public const string API_TOKEN_NAME = 'api-token';
 
     public const array API_TOKEN_ABILITIES = [
@@ -55,6 +57,11 @@ final class User extends Authenticatable
         ];
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
     public function createApiToken(): NewAccessToken
     {
         $maxTokens = 5;
@@ -62,6 +69,7 @@ final class User extends Authenticatable
         $existingTokens = $this->tokens()
             ->where('name', self::API_TOKEN_NAME)
             ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
             ->pluck('id');
 
         if ($existingTokens->count() >= $maxTokens) {

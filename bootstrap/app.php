@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Responses\ApiResponse;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -34,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $serverErrorMessage = 'Terjadi kesalahan pada server. Silakan coba lagi nanti.';
+
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e): bool {
             return $request->expectsJson() || $request->is('api/*');
         });
@@ -41,14 +43,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->renderable(function (AuthenticationException $e, Request $request): ?JsonResponse {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return ApiResponse::error('Anda belum terautentikasi.', Response::HTTP_UNAUTHORIZED);
-            }
-
-            return null;
-        });
-
-        $exceptions->renderable(function (AuthorizationException $e, Request $request): ?JsonResponse {
-            if ($request->expectsJson() || $request->is('api/*')) {
-                return ApiResponse::error('Anda tidak memiliki izin untuk mengakses resource ini.', Response::HTTP_FORBIDDEN);
             }
 
             return null;
@@ -66,7 +60,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return null;
         });
 
-        $exceptions->renderable(function (HttpExceptionInterface $e, Request $request): ?JsonResponse {
+        $exceptions->renderable(function (HttpExceptionInterface $e, Request $request) use ($serverErrorMessage): ?JsonResponse {
             if ($request->expectsJson() || $request->is('api/*')) {
                 $statusCode = $e->getStatusCode();
                 $message = match ($statusCode) {
@@ -74,20 +68,48 @@ return Application::configure(basePath: dirname(__DIR__))
                     Response::HTTP_FORBIDDEN => 'Anda tidak memiliki izin untuk mengakses resource ini.',
                     Response::HTTP_NOT_FOUND => 'Rute tidak ditemukan.',
                     Response::HTTP_METHOD_NOT_ALLOWED => 'Metode HTTP tidak diizinkan.',
+                    Response::HTTP_REQUEST_ENTITY_TOO_LARGE => 'Ukuran data yang dikirim terlalu besar.',
                     Response::HTTP_TOO_MANY_REQUESTS => 'Terlalu banyak percobaan. Silakan coba lagi nanti.',
+                    Response::HTTP_INTERNAL_SERVER_ERROR => $serverErrorMessage,
+                    Response::HTTP_SERVICE_UNAVAILABLE => 'Layanan sedang tidak tersedia. Silakan coba lagi nanti.',
                     default => 'Terjadi kesalahan.',
                 };
 
                 $response = ApiResponse::error($message, $statusCode);
+                $response->headers->add($e->getHeaders());
 
-                if ($statusCode === Response::HTTP_TOO_MANY_REQUESTS) {
-                    $retryAfter = $e->getHeaders()['Retry-After'] ?? 60;
-                    $response->headers->set('Retry-After', (string) $retryAfter);
+                if ($statusCode === Response::HTTP_TOO_MANY_REQUESTS && ! $response->headers->has('Retry-After')) {
+                    $response->headers->set('Retry-After', '60');
                 }
 
                 return $response;
             }
 
             return null;
+        });
+
+        $exceptions->renderable(function (Throwable $e, Request $request) use ($serverErrorMessage): ?JsonResponse {
+            if (! $request->expectsJson() && ! $request->is('api/*')) {
+                return null;
+            }
+
+            if ($e instanceof HttpResponseException) {
+                return null;
+            }
+
+            $meta = config('app.debug') ? [
+                'debug' => [
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                ],
+            ] : [];
+
+            return ApiResponse::error(
+                message: $serverErrorMessage,
+                status: Response::HTTP_INTERNAL_SERVER_ERROR,
+                meta: $meta,
+            );
         });
     })->create();

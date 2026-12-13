@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\AdditionalCulinary;
+use Database\Seeders\Concerns\SeedsEmptyTable;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 final class AdditionalCulinarySeeder extends Seeder
 {
+    use SeedsEmptyTable;
     use WithoutModelEvents;
 
     /**
@@ -17,12 +19,11 @@ final class AdditionalCulinarySeeder extends Seeder
      */
     public function run(): void
     {
-        foreach ($this->entries() as $data) {
-            AdditionalCulinary::query()->updateOrCreate(
-                ['title' => $data['title']],
-                $data,
-            );
-        }
+        $this->seedWhenEmpty(AdditionalCulinary::class, function (): void {
+            foreach ($this->entries() as $data) {
+                AdditionalCulinary::query()->create($data);
+            }
+        });
     }
 
     /**
@@ -44,7 +45,7 @@ final class AdditionalCulinarySeeder extends Seeder
             [
                 'title' => 'Minuman Segar Kelapa Muda Temajuk',
                 'description' => 'Kelapa muda segar langsung dipetik dari pohon di sekitar pantai Temajuk. Tersedia di hampir setiap warung tepi pantai, nikmati air kelapa muda yang manis dan menyegarkan di bawah terik matahari.',
-                'image' => 'https://images.pexels.com/photos/1470510/pexels-photo-1470510.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+                'image' => 'https://images.pexels.com/photos/12548555/pexels-photo-12548555.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
             ],
         ];
     }

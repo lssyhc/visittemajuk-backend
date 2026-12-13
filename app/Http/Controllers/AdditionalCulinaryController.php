@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AdditionalCulinary\SaveAdditionalCulinaryRequest;
+use App\Http\Requests\AdditionalCulinary\UpdateAdditionalCulinaryRequest;
 use App\Http\Resources\AdditionalCulinaryResource;
 use App\Models\AdditionalCulinary;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AdditionalCulinaryController extends Controller
 {
+    private const string IMAGE_DIRECTORY = 'additionalculinaries';
+
     /**
      * Display a listing of the resource.
      */
@@ -38,16 +41,16 @@ final class AdditionalCulinaryController extends Controller
      */
     public function store(SaveAdditionalCulinaryRequest $request): JsonResponse
     {
-        $attributes = $request->additionalCulinaryAttributes();
-
-        if ($request->hasFile('image')) {
-            $attributes['image'] = $request->file('image')->store('additionalculinaries', 'public');
-        }
-
-        $additonalCulinary = AdditionalCulinary::query()->create($attributes);
+        $additionalCulinary = new AdditionalCulinary;
+        $this->saveWithPublicImage(
+            $additionalCulinary,
+            $request->additionalCulinaryAttributes(),
+            $request->validated('image'),
+            self::IMAGE_DIRECTORY,
+        );
 
         return $this->successResponse(
-            data: new AdditionalCulinaryResource($additonalCulinary),
+            data: new AdditionalCulinaryResource($additionalCulinary),
             message : 'Kuliner khas berhasil dibuat',
             status: Response::HTTP_CREATED,
         );
@@ -74,21 +77,20 @@ final class AdditionalCulinaryController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(SaveAdditionalCulinaryRequest $request, AdditionalCulinary $additionalCulinary): JsonResponse
+    public function update(UpdateAdditionalCulinaryRequest $request, AdditionalCulinary $additionalCulinary): JsonResponse
     {
-        $additonalCulinary = AdditionalCulinary::findOrFail($additionalCulinary->id);
-
         $attributes = $request->additionalCulinaryAttributes();
+        $image = $request->validated('image');
 
-        if ($request->hasFile('image') && $request->image != $additionalCulinary['image']) {
-            Storage::disk('public')->delete($additionalCulinary['image']);
-            $attributes['image'] = $request->file('image')->store('additionalculinaries', 'public');
+        if ($image instanceof UploadedFile) {
+            $previousImage = $this->saveWithPublicImage($additionalCulinary, $attributes, $image, self::IMAGE_DIRECTORY);
+            $this->deletePublicFile($previousImage, self::IMAGE_DIRECTORY);
+        } else {
+            $additionalCulinary->update($attributes);
         }
 
-        $additionalCulinary->update($attributes);
-
         return $this->successResponse(
-            data: new AdditionalCulinaryResource($additonalCulinary->refresh()),
+            data: new AdditionalCulinaryResource($additionalCulinary->refresh()),
             message : 'Kuliner khas berhasil diperbarui',
             status: Response::HTTP_OK,
         );
@@ -99,9 +101,7 @@ final class AdditionalCulinaryController extends Controller
      */
     public function destroy(AdditionalCulinary $additionalCulinary): JsonResponse
     {
-        $deleteAdditionalCulinary = AdditionalCulinary::find($additionalCulinary->id);
-        Storage::disk('public')->delete($deleteAdditionalCulinary['image']);
-        $deleteAdditionalCulinary->delete();
+        $this->deleteWithPublicImage($additionalCulinary, self::IMAGE_DIRECTORY);
 
         return $this->successResponse(
             message : 'Kuliner khas berhasil dihapus',
