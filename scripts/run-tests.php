@@ -1,8 +1,11 @@
 <?php
 
 declare(strict_types=1);
+
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Env;
+
+require_once __DIR__.'/run-tests-env.php';
 
 // Test runner used by `composer test`. Ensures `.env.testing` is in place, then
 // unsets any host-shell env vars that would override the testing configuration
@@ -24,20 +27,9 @@ if (! $inDocker && ! is_file($envFile) && is_file($template)) {
 }
 
 // Drop every env var Laravel reads from so a polluted host shell can't
-// silently override the testing configuration that .env.testing declares.
+// silently override the testing configuration declared by phpunit.xml and .env.testing.
 if (! $inDocker) {
-    $wipe = [
-        'APP_ENV', 'APP_KEY', 'APP_DEBUG', 'APP_URL',
-        'APP_LOCALE', 'APP_FALLBACK_LOCALE', 'APP_FAKER_LOCALE', 'APP_MAINTENANCE_DRIVER',
-        'DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'DB_URL',
-        'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER', 'BROADCAST_CONNECTION',
-        'MAIL_MAILER', 'LOG_CHANNEL', 'LOG_STACK', 'LOG_LEVEL',
-        'BCRYPT_ROUNDS', 'FILESYSTEM_DISK',
-        'SANCTUM_STATEFUL_DOMAINS', 'SANCTUM_TOKEN_EXPIRATION',
-        'FRONTEND_URLS', 'APP_NAME',
-    ];
-
-    foreach ($wipe as $key) {
+    foreach (run_tests_wiped_env_keys() as $key) {
         unset($GLOBALS['_ENV'][$key], $GLOBALS['_SERVER'][$key]);
         putenv($key);
     }
@@ -52,6 +44,19 @@ if ($clearStatus !== 0) {
 putenv('APP_ENV=testing');
 $_ENV['APP_ENV'] = 'testing';
 $_SERVER['APP_ENV'] = 'testing';
+
+// Snapshot env right before preflight so anything loaded from phpunit.xml or
+// .env.testing during preflight is cleared again before `artisan test` runs,
+// while container-supplied env vars (in Docker) stay intact.
+$envBeforePreflight = array_merge(getenv(), $_ENV);
+
+if (! $inDocker) {
+    foreach (run_tests_read_phpunit_env($root.'/phpunit.xml') as $key => $value) {
+        putenv($key.'='.$value);
+        $_ENV[$key] = $value;
+        $_SERVER[$key] = $value;
+    }
+}
 
 require_once $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
@@ -86,9 +91,13 @@ try {
     exit(1);
 }
 
-// Let PHPUnit supply these values after the preflight loads .env.testing.
-Env::getRepository()->clear('APP_KEY');
-Env::getRepository()->clear('APP_LOCALE');
+// Clear every env var introduced by the preflight so PHPUnit's phpunit.xml values
+// win over .env.testing in the child `artisan test` process.
+foreach (run_tests_env_keys_added_after($envBeforePreflight, array_merge(getenv(), $_ENV)) as $key) {
+    Env::getRepository()->clear($key);
+    unset($GLOBALS['_ENV'][$key], $GLOBALS['_SERVER'][$key]);
+    putenv($key);
+}
 
 $args = array_slice($_SERVER['argv'] ?? [], 1);
 $cmd = escapeshellcmd(PHP_BINARY).' artisan test'.($args === [] ? '' : ' '.implode(' ', array_map('escapeshellarg', $args)));
